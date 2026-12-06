@@ -25,9 +25,9 @@ harness = false
 # The sibling checkouts, as the port's csproj takes mitsuamia's: extras' and
 # mitsuami's C ABIs aren't published, and neither is bemtvi.
 [dependencies]
-anyhow = "=1.0.104"
+anyhow = "=1.0.105"
 # A sibling `bemtvi` checkout, as `edge.yml` makes one. On the maintainer's Linux machine it's a
-# link to the worktree with the branch in progress, as bemtvi's `main` is others' to work on.
+# link to another checkout.
 bemtvi-mitsuami = { path = "../../../bemtvi/crates/bemtvi-mitsuami" }
 mitsuami = { path = "../../../mitsuami/crates/mitsuami" }
 mitsuami-ffi = { path = "../../../mitsuami/crates/mitsuami-ffi" }
