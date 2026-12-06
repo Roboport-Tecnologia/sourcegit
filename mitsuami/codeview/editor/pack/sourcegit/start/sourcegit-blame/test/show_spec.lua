@@ -205,3 +205,52 @@ btv.test.describe("sourcegit-blame", function()
     end).to_error("line 1 has no author")
   end)
 end)
+
+btv.test.describe("sourcegit-blame's go to line", function()
+  -- `n` lines, a commit for every ten.
+  local function long(n)
+    local text, lines = {}, {}
+    for i = 1, n do
+      text[i] = "line " .. i
+      lines[i] = {
+        sha = "c" .. (i // 10),
+        author = "Ana",
+        time = "2026/01/02",
+        file = "a.txt",
+        first = i % 10 == 0,
+      }
+    end
+    return { path = "a.txt", text = table.concat(text, "\n") .. "\n", lines = lines }
+  end
+
+  btv.test.before_each(function()
+    blame.send = function(_, _) end
+    blame.close()
+    blame.on_language = function(_) end
+  end)
+
+  btv.test.it("says how many lines the file has once it shows, and none after", function(t)
+    blame.show(long(120))
+    t:wait_for(function()
+      return blame.line_range() == 120
+    end, { message = "go to line never had the file's lines" })
+    blame.close()
+    expect(blame.line_range()).to_be(nil)
+  end)
+
+  btv.test.it("goes to the line, in the middle of the view", function(t)
+    blame.show(long(120))
+    t:wait_for(function()
+      return blame.line_range() == 120
+    end)
+    local win, row = blame.go_to_line(90)
+    expect(win).to_equal(btv.win.current())
+    expect(row).to_equal(90)
+    t:wait_for(function()
+      return t:cursor()[1] == 90
+    end, { message = "the cursor stayed on " .. t:cursor()[1] })
+    local top = btv.win.call(win, btv.win.saveview).topline
+    expect(top).to_equal(90 - math.floor(btv.win.height(win) / 2))
+    expect(t:lines()[90]).to_equal("line 90")
+  end)
+end)

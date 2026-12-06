@@ -115,6 +115,18 @@ The box has no bars or numbers, whatever the preferences say (`dress`). Tab type
 so it doesn't move focus out of the box. The stash, tag and branch description fields are still
 native text areas.
 
+## Go to line
+
+Upstream's Ctrl+G (Cmd+G on macOS), in every mode, over modeless's find next: `sourcegit-settings`
+asks for a line in a `btv.ui.input` prompt with its range, as upstream's bar does, and goes there
+on Return, the line in the middle of the view and flashed for 800 ms. Upstream's jumps as the
+number is typed; `btv.ui.input` says nothing until Return. `init.lua` lists the plugins it goes
+through, each with `line_range()` and `go_to_line(n)`: a file and blame go by the file's lines, a
+diff by the new version's (to the next line showing if the context hides it), the merge editor by
+the row, as the panes line up. A plugin has no range until its show has placed the cursor, which
+would undo the jump. Upstream's diff toolbar button isn't ported: a click on a native button leaves
+the keys on it, and mitsuamia can't give them to the editor.
+
 ## Preferences
 
 Preferences' Code View page sets the mode (modeless, vim, helix), font, size, colorscheme,

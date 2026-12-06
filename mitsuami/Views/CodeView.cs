@@ -225,6 +225,12 @@ namespace SourceGit.Views
                 ["colorscheme"] = port.EditorColorscheme,
                 ["tab_width"] = pref.EditorTabWidth,
                 ["relative_numbers"] = port.EditorRelativeNumbers,
+                // Go to line's prompt; the range keeps its {0} and {1} for the plugin.
+                ["labels"] = new JsonObject
+                {
+                    ["go_to_line"] = App.Text("GotoLine"),
+                    ["range"] = App.Text("GotoLine.Range"),
+                },
             }.ToJsonString();
         }
 

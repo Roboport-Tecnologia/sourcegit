@@ -423,6 +423,57 @@ function M.go(where)
   end
 end
 
+-- Centres `row` in `win` with the cursor on it, as upstream's scroll to a line.
+local function centre(win, row)
+  -- The cursor first, as a cursor out of its view scrolls the view back to it.
+  btv.win.set_cursor(win, row, 0)
+  btv.win.set_topline(win, math.max(1, row - math.floor(btv.win.height(win) / 2)))
+end
+
+-- The pane with the new version: the right one side by side.
+local function new_pane()
+  return state.panes[#state.panes]
+end
+
+-- For go to line: the new version's last line, as upstream counts a diff's lines, while a
+-- pane has the focus; else nil. A diff with no new version (a deleted file) has none.
+function M.line_range()
+  local win = btv.win.current()
+  local focused = false
+  for _, view in ipairs(state.views) do
+    focused = focused or view:winid() == win
+  end
+  if not focused or not state.panes[1] or state.ready ~= state.panes then
+    return nil
+  end
+  local pane = new_pane()
+  for row = #pane, 1, -1 do
+    if (pane[row].new or 0) > 0 then
+      return pane[row].new
+    end
+  end
+end
+
+-- Goes to the row with the new version's line `n`, or the first after it this layout shows,
+-- in the pane with the focus, which the other follows; and says where.
+function M.go_to_line(n)
+  local win = btv.win.current()
+  local pane = new_pane()
+  if not pane then
+    return nil
+  end
+  local target = #pane
+  for row, cell in ipairs(pane) do
+    if (cell.new or 0) >= n then
+      target = row
+      break
+    end
+  end
+  centre(win, target)
+  report_position(target)
+  return win, target
+end
+
 -- The modes in which what's selected is what the user marked: vim's visual and select, and
 -- Helix's select. Helix's normal mode always has a selection, of a word or a line it moved over.
 local SELECTING = { v = true, V = true, ["\22"] = true, s = true, S = true, hs = true }
@@ -751,6 +802,8 @@ local function render(keep_cursor, restoring)
         end
       end
       state.on_screen = key
+      -- These panes are on screen, the cursor placed: before then, a go to line would be undone.
+      state.ready = panes
       send("shown", { path = state.spec.path, lines = #panes[1], hunks = #state.hunks })
       state.position = nil
       state.current = nil

@@ -365,3 +365,73 @@ btv.test.describe("sourcegit-conflict", function()
     expect(asked).to_equal("lua")
   end)
 end)
+
+btv.test.describe("sourcegit-conflict's go to line", function()
+  local shown_count
+
+  -- `n` rows in each pane, one conflict in the middle.
+  local function long(n)
+    local s = { path = "a.lua", labels = LABELS, ours = {}, theirs = {}, result = {} }
+    for i = 1, n do
+      local text = "line " .. i
+      s.ours[i] = row("common", text, i)
+      s.theirs[i] = row("common", text, i)
+      s.result[i] = row("common", text, i)
+    end
+    s.ours[50], s.theirs[50] = row("ours", "mine", 50), row("theirs", "theirs", 50)
+    s.result[50] = row("marker", "<<<<<<< HEAD")
+    s.regions = { { first = 50, last = 50, resolved = false } }
+    return s
+  end
+
+  btv.test.before_each(function()
+    shown_count = 0
+    conflict.send = function(name, _)
+      if name == "shown" then
+        shown_count = shown_count + 1
+      end
+    end
+    conflict.on_language = function(_) end
+  end)
+
+  btv.test.after_each(function()
+    conflict.close()
+  end)
+
+  local function topline(win)
+    return btv.win.call(win, btv.win.saveview).topline
+  end
+
+  btv.test.it("counts the rows once it shows, and none after", function(t)
+    conflict.show(long(100))
+    t:wait_for(function()
+      return shown_count > 0
+    end, { message = "it never showed" })
+    expect(conflict.line_range()).to_equal(100)
+    conflict.close()
+    expect(conflict.line_range()).to_be(nil)
+  end)
+
+  btv.test.it("goes to the row in the middle of the pane, and the others follow", function(t)
+    conflict.show(long(100))
+    t:wait_for(function()
+      return shown_count > 0
+    end, { message = "it never showed" })
+    local here = btv.win.current()
+    local win, at = conflict.go_to_line(80)
+    expect(win).to_equal(here)
+    expect(at).to_equal(80)
+    t:wait_for(function()
+      return t:cursor()[1] == 80
+    end, { message = "the cursor is on " .. t:cursor()[1] })
+    local top = 80 - math.floor(btv.win.height(here) / 2)
+    expect(topline(here)).to_equal(top)
+    for _, other in ipairs(btv.win.list()) do
+      if other ~= here then
+        t:wait_for(function()
+          return topline(other) == top
+        end, { message = "a pane stayed at " .. topline(other) .. ", not " .. top })
+      end
+    end
+  end)
+end)

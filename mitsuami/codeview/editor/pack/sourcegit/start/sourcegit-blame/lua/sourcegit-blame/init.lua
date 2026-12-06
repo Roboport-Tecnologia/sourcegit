@@ -18,6 +18,8 @@ local view
 local spec_showing
 -- Which show this is, so a view that mounts late doesn't dress up an earlier one's file.
 local generation = 0
+-- The show that's on screen, its cursor placed: before then, a go to line would be undone.
+local ready
 local active
 local moved
 
@@ -129,6 +131,31 @@ local function follow_cursor()
   send("blame_line", { sha = line.sha, file = line.file })
 end
 
+-- Centres `row` in `win` with the cursor on it, as upstream's scroll to a line.
+local function centre(win, row)
+  -- The cursor first, as a cursor out of its view scrolls the view back to it.
+  btv.win.set_cursor(win, row, 0)
+  btv.win.set_topline(win, math.max(1, row - math.floor(btv.win.height(win) / 2)))
+end
+
+-- For go to line: the file's last line while its view is on screen with the focus, else nil.
+function M.line_range()
+  local win = view and view:winid()
+  if win and spec_showing and ready == generation and btv.win.current() == win then
+    return #spec_showing.lines
+  end
+end
+
+-- Goes to line `n` of the file, and says where: its window and row.
+function M.go_to_line(n)
+  local win = view and view:winid()
+  if not win then
+    return nil
+  end
+  centre(win, n)
+  return win, n
+end
+
 local function ask(name)
   local row = btv.win.call(btv.win.current(), btv.win.saveview).lnum
   local line = line_at(row)
@@ -193,6 +220,7 @@ function M.show(spec)
       end
       btv.win.set_cursor(win, 1, 0)
       follow_cursor()
+      ready = showing
       send("shown", { path = spec.path, lines = #spec.lines, language = language })
     end)
     :catch(function(e)

@@ -13,7 +13,8 @@ local blame = require("sourcegit-blame")
 local message = require("sourcegit-message")
 local conflict = require("sourcegit-conflict")
 local grammars = require("sourcegit-grammars")
-require("sourcegit-settings").setup()
+local settings = require("sourcegit-settings")
+settings.setup()
 diff.setup()
 grammars.setup()
 -- Plugins are tested alone, so they meet here.
@@ -22,6 +23,8 @@ file.on_language = grammars.ensure
 blame.on_language = grammars.ensure
 message.on_language = grammars.ensure
 conflict.on_language = grammars.ensure
+-- What Ctrl+G's go to line goes through, the one showing first.
+settings.targets = { diff, file, blame, conflict }
 grammars.on_ready = function(language)
   diff.recolor(language)
   conflict.recolor(language)

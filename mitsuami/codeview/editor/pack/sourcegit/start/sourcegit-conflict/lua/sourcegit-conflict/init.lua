@@ -369,6 +369,33 @@ function M.go(where)
   end
 end
 
+-- Centres `row` in `win` with the cursor on it, as upstream's scroll to a line.
+local function centre(win, row)
+  -- The cursor first, as a cursor out of its view scrolls the view back to it.
+  btv.win.set_cursor(win, row, 0)
+  btv.win.set_topline(win, math.max(1, row - math.floor(btv.win.height(win) / 2)))
+end
+
+-- For go to line: the rows of the pane with the focus, as upstream counts mine's lines (the
+-- panes line up row for row), else nil.
+function M.line_range()
+  local win = btv.win.current()
+  if state.spec and state.ready == state.generation and ours(win) then
+    return btv.buf.line_count(btv.win.buf(win))
+  end
+end
+
+-- Goes to row `n` in the pane with the focus, which the others follow, and says where.
+function M.go_to_line(n)
+  local win = btv.win.current()
+  if not ours(win) then
+    return nil
+  end
+  centre(win, n)
+  report(n)
+  return win, n
+end
+
 -- The app's calls.
 function M.go_to(spec)
   M.go(spec.where)
@@ -522,6 +549,8 @@ function M.show(spec)
           btv.win.set_cursor(view:winid(), row, 0)
         end
       end
+      -- On screen, its cursor placed: before then, a go to line would be undone.
+      state.ready = generation
       M.send("shown", { path = spec.path, lines = #spec.ours, regions = #spec.regions })
       report(row, true)
     end)

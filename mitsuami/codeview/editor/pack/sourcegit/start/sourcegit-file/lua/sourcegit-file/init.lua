@@ -13,6 +13,8 @@ local generation = 0
 local places = {}
 -- The `place` of what's on screen, once it is.
 local on_screen
+-- The show that's on screen, its cursor placed: before then, a go to line would be undone.
+local ready
 
 function M.forget_places()
   places = {}
@@ -69,6 +71,7 @@ function M.show(spec)
       btv.win.set_cursor(win, place and place.row or 1, 0)
       btv.win.set_topline(win, place and place.top or 1)
       on_screen = spec.place
+      ready = showing
       if btv.host.name() then
         btv.host.send("shown", { path = spec.path, language = language })
       end
@@ -82,6 +85,31 @@ function M.show(spec)
   if language then
     M.on_language(language)
   end
+end
+
+-- Centres `row` in `win` with the cursor on it, as upstream's scroll to a line.
+local function centre(win, row)
+  -- The cursor first, as a cursor out of its view scrolls the view back to it.
+  btv.win.set_cursor(win, row, 0)
+  btv.win.set_topline(win, math.max(1, row - math.floor(btv.win.height(win) / 2)))
+end
+
+-- For go to line: the file's last line while its view is on screen with the focus, else nil.
+function M.line_range()
+  local win = view and view:winid()
+  if win and ready == generation and btv.win.current() == win then
+    return btv.buf.line_count(view:bufnr())
+  end
+end
+
+-- Goes to line `n` of the file, and says where: its window and row.
+function M.go_to_line(n)
+  local win = view and view:winid()
+  if not win then
+    return nil
+  end
+  centre(win, n)
+  return win, n
 end
 
 -- Takes the file off the screen.

@@ -143,3 +143,59 @@ btv.test.describe("sourcegit-file", function()
     end).to_error("no path")
   end)
 end)
+
+btv.test.describe("sourcegit-file's go to line", function()
+  btv.test.before_each(function()
+    file.close()
+    file.on_language = function(_) end
+  end)
+
+  local function numbered(n)
+    local out = {}
+    for i = 1, n do
+      out[i] = "line " .. i
+    end
+    return table.concat(out, "\n") .. "\n"
+  end
+
+  -- Shown, and on screen with its cursor placed: what go to line waits for.
+  local function on_screen(t, n)
+    shown(t, "a.txt", numbered(n))
+    t:wait_for(function()
+      return file.line_range() == n
+    end, { message = "go to line never had the file's lines" })
+  end
+
+  btv.test.it("says how many lines the file has while it shows, and none after", function(t)
+    on_screen(t, 200)
+    file.close()
+    t:wait_for(function()
+      return file.line_range() == nil
+    end, { message = "a closed file still had lines" })
+  end)
+
+  btv.test.it("goes to the line, in the middle of the view", function(t)
+    on_screen(t, 200)
+    local win, row = file.go_to_line(150)
+    expect(win).to_equal(btv.win.current())
+    expect(row).to_equal(150)
+    t:wait_for(function()
+      return t:cursor()[1] == 150
+    end, { message = "the cursor stayed on " .. t:cursor()[1] })
+    local view = btv.win.call(win, btv.win.saveview)
+    expect(view.topline).to_equal(150 - math.floor(btv.win.height(win) / 2))
+    expect(t:lines()[t:cursor()[1]]).to_equal("line 150")
+  end)
+
+  btv.test.it("goes to the first line from far down", function(t)
+    on_screen(t, 200)
+    file.go_to_line(180)
+    t:wait_for(function()
+      return t:cursor()[1] == 180
+    end)
+    file.go_to_line(1)
+    t:wait_for(function()
+      return t:cursor()[1] == 1 and btv.win.call(btv.win.current(), btv.win.saveview).topline == 1
+    end, { message = "not back at the top" })
+  end)
+end)

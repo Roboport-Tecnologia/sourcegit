@@ -1057,3 +1057,104 @@ btv.test.describe("sourcegit-diff", function()
     end).to_error("no path")
   end)
 end)
+
+btv.test.describe("sourcegit-diff's go to line", function()
+  btv.test.before_each(function()
+    diff.close()
+    diff.layout({
+      context = 4,
+      all = true,
+      side_by_side = false,
+      wrap = false,
+      syntax = false,
+      hidden_symbols = false,
+    })
+    btv.helix.disable()
+    btv.o.modeless = false
+  end)
+
+  -- Shown, and on screen with its cursor placed: what go to line waits for.
+  local function on_screen(t)
+    local spec = shown(t)
+    t:wait_for(function()
+      return diff.line_range() ~= nil
+    end, { message = "go to line never had the diff's lines" })
+    return spec
+  end
+
+  -- Git's line with the new version's line `n`: with every line showing, one pane, its row.
+  local function row_of_new(spec, n)
+    local row = 0
+    for _, line in ipairs(spec.lines) do
+      if line.kind ~= "indicator" then
+        row = row + 1
+        if line.new == n then
+          return row
+        end
+      end
+    end
+  end
+
+  local function topline(win)
+    return btv.win.call(win, btv.win.saveview).topline
+  end
+
+  btv.test.it("counts the new version's lines, once it shows, and none after", function(t)
+    on_screen(t)
+    expect(diff.line_range()).to_equal(250)
+    diff.close()
+    expect(diff.line_range()).to_be(nil)
+  end)
+
+  btv.test.it("goes to the new version's line, in the middle of the view", function(t)
+    local spec = on_screen(t)
+    local want = row_of_new(spec, 200)
+    local win, row = diff.go_to_line(200)
+    expect(win).to_equal(btv.win.current())
+    expect(row).to_equal(want)
+    t:wait_for(function()
+      return t:cursor()[1] == want
+    end, { message = "the cursor is on " .. t:cursor()[1] .. ", not " .. want })
+    expect(topline(win)).to_equal(want - math.floor(btv.win.height(win) / 2))
+  end)
+
+  btv.test.it("goes past a deleted line, which the new version hasn't", function(t)
+    local spec = on_screen(t)
+    local want = row_of_new(spec, 5)
+    expect(spec.lines[want + 1].kind).to_equal("added")
+    diff.go_to_line(5)
+    t:wait_for(function()
+      return t:cursor()[1] == want
+    end, { message = "the cursor is on " .. t:cursor()[1] .. ", not " .. want })
+  end)
+
+  btv.test.it("goes to the next line showing for one the context hides", function(t)
+    diff.layout({ all = false })
+    on_screen(t)
+    local _, row = diff.go_to_line(60)
+    t:wait_for(function()
+      return t:cursor()[1] == row
+    end)
+    expect(t:lines()[row]).to_equal("fn helper_30(x: u32) -> u32 {")
+  end)
+
+  btv.test.it("side by side, goes by the new version from the old one's pane too", function(t)
+    diff.layout({ side_by_side = true })
+    on_screen(t)
+    -- The old version's pane, on the left.
+    local left = btv.win.current()
+    local _, row = diff.go_to_line(249)
+    expect(btv.win.current()).to_equal(left)
+    t:wait_for(function()
+      return t:cursor()[1] == row
+    end)
+    local right
+    for _, win in ipairs(btv.win.list()) do
+      if win ~= left then
+        right = win
+      end
+    end
+    local text = btv.buf.lines(btv.win.buf(right), row - 1, row)[1]
+    expect(text).to_equal("// 日本語, added with no line it replaces")
+  end)
+end)
