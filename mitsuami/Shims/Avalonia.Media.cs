@@ -71,6 +71,7 @@ namespace Avalonia.Media
         public static Color DarkCyan => Color.FromUInt32(0xff008b8b);
         public static Color DeepSkyBlue => Color.FromUInt32(0xff00bfff);
         public static Color Gold => Color.FromUInt32(0xffffd700);
+        public static Color Gray => Color.FromUInt32(0xff808080);
 
         private static readonly Dictionary<string, Color> s_named = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -78,7 +79,7 @@ namespace Avalonia.Media
             ["Green"] = Green, ["Orange"] = Orange, ["DarkOrange"] = DarkOrange, ["Purple"] = Purple,
             ["ForestGreen"] = ForestGreen, ["Turquoise"] = Turquoise, ["Olive"] = Olive, ["Magenta"] = Magenta,
             ["Khaki"] = Khaki, ["Lime"] = Lime, ["RoyalBlue"] = RoyalBlue, ["Teal"] = Teal,
-            ["DarkCyan"] = DarkCyan, ["DeepSkyBlue"] = DeepSkyBlue, ["Gold"] = Gold,
+            ["DarkCyan"] = DarkCyan, ["DeepSkyBlue"] = DeepSkyBlue, ["Gold"] = Gold, ["Gray"] = Gray,
         };
 
         internal static bool TryGetNamed(string name, out Color color) => s_named.TryGetValue(name, out color);
@@ -115,12 +116,17 @@ namespace Avalonia.Media
         public static ISolidColorBrush DarkCyan { get; } = new SolidColorBrush(Colors.DarkCyan);
         public static ISolidColorBrush DeepSkyBlue { get; } = new SolidColorBrush(Colors.DeepSkyBlue);
         public static ISolidColorBrush Gold { get; } = new SolidColorBrush(Colors.Gold);
+        public static ISolidColorBrush Gray { get; } = new SolidColorBrush(Colors.Gray);
     }
 
     /// <summary>A line colour and width: the commit graph's, for its drawn
     /// view.</summary>
     public sealed class Pen(uint color, double thickness)
     {
+        /// <summary>A solid brush's colour, as the graph's fallback pen takes
+        /// one.</summary>
+        public Pen(ISolidColorBrush brush, double thickness) : this(brush.Color.ToUInt32(), thickness) { }
+
         public Color Color { get; } = Color.FromUInt32(color);
         public double Thickness { get; } = thickness;
     }

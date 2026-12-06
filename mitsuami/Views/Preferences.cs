@@ -166,6 +166,7 @@ namespace SourceGit.Views
                 ("Preferences.General.EnableCompactFolders", pref.EnableCompactFoldersInChangesTree, v => pref.EnableCompactFoldersInChangesTree = v),
                 ("Preferences.General.UseGitHubStyleAvatar", pref.UseGitHubStyleAvatar, v => pref.UseGitHubStyleAvatar = v),
                 ("Preferences.General.Check4UpdatesOnStartup", pref.Check4UpdatesOnStartup, v => pref.Check4UpdatesOnStartup = v),
+                ("Preferences.General.CheckRepositoryStatusOnWelcome", pref.CheckRepositoryStatusOnWelcome, v => pref.CheckRepositoryStatusOnWelcome = v),
             })
                 page.Add(Field("", Check(App.Text(key), value, set)));
             // Upstream's appearance page had it; it's about the window, not the code views.

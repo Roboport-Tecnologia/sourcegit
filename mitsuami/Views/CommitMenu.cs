@@ -315,6 +315,7 @@ namespace SourceGit.Views
                 menu.Add(Popup(repo, App.Text("BranchCM.Pull", upstream), () => new ViewModels.Pull(repo, null)));
             }
             menu.Add(Popup(repo, App.Text("BranchCM.Push", current.Name), () => new ViewModels.Push(repo, current), repo.Remotes.Count > 0));
+            menu.Add(SidebarMenus.Pin(repo, current));
             menu.Add(Popup(repo, App.Text("BranchCM.Rename", current.Name), () => new ViewModels.RenameBranch(repo, current)));
             menu.Add(MenuSeparator.Instance);
             GitFlowFinish(menu, repo, current);
@@ -343,6 +344,7 @@ namespace SourceGit.Views
                 menu.Add(new MenuItem(App.Text("BranchCM.SwitchToWorktree", branch.Name), async () => await repo.CheckoutBranchAsync(branch)));
             }
             menu.Add(Popup(repo, App.Text("BranchCM.Push", branch.Name), () => new ViewModels.Push(repo, branch), repo.Remotes.Count > 0));
+            menu.Add(SidebarMenus.Pin(repo, branch));
             menu.Add(Popup(repo, App.Text("BranchCM.Rename", branch.Name), () => new ViewModels.RenameBranch(repo, branch)));
             menu.Add(Popup(repo, App.Text("BranchCM.Delete", branch.Name), () => new ViewModels.DeleteBranch(repo, branch)));
             menu.Add(MenuSeparator.Instance);

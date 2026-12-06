@@ -111,11 +111,7 @@ namespace SourceGit.Views
         /// The dots keep their size.</summary>
         public void Draw(Canvas canvas, int row)
         {
-            var pens = Models.CommitGraph.Pens;
-            if (pens.Count == 0)
-                return;
-
-            var thickness = (float)pens[0].Thickness;
+            var thickness = (float)Models.CommitGraph.GetPen(0).Thickness;
             var scale = canvas.Height > 0 ? canvas.Height / (double)RowHeight : 1;
             var top = row * (double)RowHeight;
             var bottom = top + RowHeight;
@@ -180,8 +176,7 @@ namespace SourceGit.Views
 
         private static Color PenColor(int index)
         {
-            var pens = Models.CommitGraph.Pens;
-            var c = pens[index % pens.Count].Color;
+            var c = Models.CommitGraph.GetPen(index).Color;
             return Color.Rgba(c.R, c.G, c.B, c.A);
         }
 

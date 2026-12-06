@@ -142,6 +142,7 @@ namespace SourceGit.Views
             if (!branch.IsDetachedHead)
             {
                 menu.Add(MenuSeparator.Instance);
+                menu.Add(Pin(repo, branch));
                 menu.Add(Description(repo, branch));
                 menu.Add(Popup(repo, App.Text("BranchCM.Rename", branch.Name), () => new ViewModels.RenameBranch(repo, branch)));
                 menu.Add(Popup(repo, App.Text("BranchCM.Delete", branch.Name), () => new ViewModels.DeleteBranch(repo, branch), !branch.IsCurrent));
@@ -335,6 +336,11 @@ namespace SourceGit.Views
 
         /// <summary>Upstream reads the description before showing its
         /// popup.</summary>
+        /// <summary>Upstream's pin: a local branch shown again in the
+        /// sidebar's pinned group, above the others.</summary>
+        internal static MenuItem Pin(ViewModels.Repository repo, Models.Branch branch) =>
+            new(App.Text(repo.IsBranchPinned(branch) ? "BranchCM.Unpin" : "BranchCM.Pin", branch.Name), () => repo.TogglePinBranch(branch));
+
         private static MenuItem Description(ViewModels.Repository repo, Models.Branch branch) =>
             new(App.Text("BranchCM.EditDescription", branch.Name), async () =>
             {

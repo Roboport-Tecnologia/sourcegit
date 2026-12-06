@@ -24,7 +24,7 @@ namespace SourceGit.Views
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                var data = await client.GetStringAsync("https://sourcegit-scm.github.io/data/version.json");
+                var data = await client.GetStringAsync("https://sourcegit-org.github.io/data/version.json");
                 var version = JsonSerializer.Deserialize(data, JsonCodeGen.Default.Version);
                 result = version is { IsNewVersion: true } ? version : new Models.AlreadyUpToDate();
             }
@@ -47,7 +47,7 @@ namespace SourceGit.Views
                     var buttons = new[] { App.Text("SelfUpdate.GotoDownload"), App.Text("SelfUpdate.IgnoreThisVersion"), Popups.ButtonText("Cancel") };
                     var chosen = await Dialogs.Alert(App.MainWindow, title, message, buttons);
                     if (chosen == 0)
-                        Native.OS.OpenBrowser("https://github.com/sourcegit-scm/sourcegit/releases/latest");
+                        Native.OS.OpenBrowser("https://github.com/sourcegit-org/sourcegit/releases/latest");
                     else if (chosen == 1)
                         ViewModels.Preferences.Instance.IgnoreUpdateTag = version.TagName;
                     break;

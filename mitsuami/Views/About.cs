@@ -40,15 +40,15 @@ namespace SourceGit.Views
             notes.Click += () =>
             {
                 var tag = version.IndexOf('-') is var end and > 0 ? version[..end] : version;
-                Native.OS.OpenBrowser($"https://github.com/sourcegit-scm/sourcegit/releases/tag/{tag}");
+                Native.OS.OpenBrowser($"https://github.com/sourcegit-org/sourcegit/releases/tag/{tag}");
             };
             title.Add(notes);
             column.Add(title);
             column.Add(new Text(App.Text("About.SubTitle")) { Style = TextStyle.Title });
 
             var links = new Row { Gap = Spacing.Sm, Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.None, Spacing.None) };
-            links.Add(Link("Remotes", "https://sourcegit-scm.github.io/"));
-            links.Add(Link("GitHub", "https://github.com/sourcegit-scm/sourcegit"));
+            links.Add(Link("Remotes", "https://sourcegit-org.github.io/"));
+            links.Add(Link("GitHub", "https://github.com/sourcegit-org/sourcegit"));
             column.Add(links);
 
             var spacer = new Row();

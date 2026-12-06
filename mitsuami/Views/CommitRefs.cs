@@ -35,14 +35,15 @@ namespace SourceGit.Views
             foreach (var child in _row.Children.ToArray())
                 child.Destroy();
 
-            var refs = commit.Decorators;
+            // A copy, as upstream's: the list can change under a redraw.
+            var refs = commit.Decorators.ToArray();
             var useLane = useGraphColor && commit.IsHighlightedInGraph;
-            var lane = useLane && Models.CommitGraph.Pens.Count > 0
-                ? Models.CommitGraph.Pens[commit.Color % Models.CommitGraph.Pens.Count].Color
+            var lane = useLane
+                ? Models.CommitGraph.GetPen(commit.Color).Color
                 : new Avalonia.Media.Color(255, 128, 128, 128);
             var gray = new Avalonia.Media.Color(255, 128, 128, 128);
             var skipped = new HashSet<int>();
-            for (var i = 0; i < refs.Count; i++)
+            for (var i = 0; i < refs.Length; i++)
             {
                 if (skipped.Contains(i))
                     continue;
@@ -55,7 +56,7 @@ namespace SourceGit.Views
                 var remotes = new List<string>();
                 if (compact && decorator.Type is Models.DecoratorType.CurrentBranchHead or Models.DecoratorType.LocalBranchHead)
                 {
-                    for (var j = i + 1; j < refs.Count; j++)
+                    for (var j = i + 1; j < refs.Length; j++)
                     {
                         var test = refs[j];
                         var slash = test.Name.IndexOf('/');

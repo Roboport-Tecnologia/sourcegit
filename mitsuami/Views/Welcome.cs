@@ -151,13 +151,19 @@ namespace SourceGit.Views
             Add(start, Icons.Get("Clone", 16, 2), "Welcome.Clone", vm.Clone);
             Add(start, Icons.Get("Folder.Open", 14, 1), "Welcome.OpenOrInit", vm.OpenLocalRepository);
             Add(start, Icons.Get("Terminal", 13), "Welcome.OpenTerminal", vm.OpenTerminal);
+            // Upstream's eye: whether the page checks its repositories' status.
+            var pref = ViewModels.Preferences.Instance;
+            var check = Add(end, Icons.Get("Eye", 14), "Welcome.ToggleStatusCheck",
+                () => pref.CheckRepositoryStatusOnWelcome = !pref.CheckRepositoryStatusOnWelcome);
+            Bind.OneWay(pref, nameof(pref.CheckRepositoryStatusOnWelcome), () => pref.CheckRepositoryStatusOnWelcome,
+                on => check.Icon = Icons.Get(on ? "Eye" : "EyeClose", 14), owner: band);
             Add(end, Icons.Get("Folder.Add", 14, 1), "Welcome.AddRootFolder", vm.AddRootNode);
             Add(end, Icons.Get("Scan", 14), "Welcome.ScanDefaultCloneDir", vm.ScanDefaultCloneDir);
             Metrics.SpaceToolbar(start);
             Metrics.SpaceToolbar(end);
             return band;
 
-            static void Add(Container group, VectorIcon icon, string text, Action command)
+            static Button Add(Container group, VectorIcon icon, string text, Action command)
             {
                 var button = new Button(App.Text(text))
                 {
@@ -168,6 +174,7 @@ namespace SourceGit.Views
                 };
                 button.Click += command;
                 group.Add(button);
+                return button;
             }
         }
 
@@ -246,11 +253,12 @@ namespace SourceGit.Views
             var edit = new MenuItem(App.Text("Welcome.Edit"), node.Edit);
             var move = new MenuItem(App.Text("Welcome.Move"), node.Move);
             var delete = new MenuItem(App.Text("Welcome.Delete"), node.Delete);
+            var refresh = new MenuItem(App.Text("Welcome.RefreshStatus"), () => _ = node.UpdateStatusAsync(true, null));
             if (!node.IsRepository)
             {
                 var entries = new List<MenuEntry>();
                 if (node.SubNodes.Count > 0)
-                    entries.AddRange([new MenuItem(App.Text("Welcome.OpenAllInNode"), node.Open), MenuSeparator.Instance]);
+                    entries.AddRange([new MenuItem(App.Text("Welcome.OpenAllInNode"), node.Open), refresh, MenuSeparator.Instance]);
                 entries.AddRange([new MenuItem(App.Text("Welcome.AddSubFolder"), node.AddSubFolder), edit, move, MenuSeparator.Instance, delete]);
                 return [.. entries];
             }
@@ -259,6 +267,7 @@ namespace SourceGit.Views
             return
             [
                 new MenuItem(App.Text("Welcome.OpenOrInit"), node.Open),
+                refresh,
                 MenuSeparator.Instance,
                 new MenuItem(App.Text("Repository.Explore"), node.OpenInFileManager),
                 new MenuItem(App.Text("Repository.Terminal"), node.OpenTerminal),
@@ -313,6 +322,13 @@ namespace SourceGit.Views
 
         /// <summary>Upstream's badges: local changes, ahead and behind, and
         /// the branch beside its icon.</summary>
+        /// <summary>Upstream's mark of a repository with local changes: an
+        /// 8-point grey dot.</summary>
+        private sealed class ChangesDot() : DrawnWidget("WelcomeChangesDot", 8, 8)
+        {
+            protected override void Draw(Canvas canvas) => canvas.FillEllipse(0, 0, 8, 8, Color.Rgba(128, 128, 128));
+        }
+
         private static void ShowStatus(Container status, Models.RepositoryStatus s)
         {
             foreach (var child in status.Children.ToArray())
@@ -320,8 +336,8 @@ namespace SourceGit.Views
             if (s == null)
                 return;
 
-            if (s.LocalChanges > 0)
-                status.Add(new Text(s.LocalChanges.ToString()) { Style = TextStyle.Caption });
+            if (s.HasLocalChanges)
+                status.Add(new ChangesDot());
             if (s.IsTrackingStatusVisible)
                 status.Add(new Text(s.TrackingDescription) { Style = TextStyle.Monospace });
             var branch = new Row { Gap = Spacing.Xs, AlignItems = Align.Center };

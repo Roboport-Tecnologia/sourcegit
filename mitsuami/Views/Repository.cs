@@ -330,9 +330,17 @@ namespace SourceGit.Views
         {
             var sidebar = new Column { AlignItems = Align.Stretch, Padding = new Thickness(Spacing.Sm, Spacing.Xs, Spacing.None, Spacing.Sm), Gap = Spacing.Xs };
 
+            // Upstream's sidebar toggle before the filter, beside the local
+            // changes, where theirs has it while the sidebar is collapsed.
+            var top = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
+            var toggle = WorkingCopy.SidebarToggle();
+            Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, page => toggle.IsVisible = page == 1, owner: top);
+            top.Add(toggle);
             var filter = new SearchInput { Placeholder = App.Text("Repository.Filter") };
+            filter.Grow = 1;
             Bind.Search(filter, vm, nameof(vm.Filter), () => vm.Filter, v => vm.Filter = v, owner: sidebar);
-            sidebar.Add(filter);
+            top.Add(filter);
+            sidebar.Add(top);
 
             // The local and remote branches, as upstream shares them: as tall
             // as their rows while they fit, and when they don't, a list
@@ -346,10 +354,16 @@ namespace SourceGit.Views
             // (Group): a hidden list's room and gap go with it.
             var branchGroups = new Container { AlignItems = Align.Stretch };
             var share = new Track(Length.Auto, Length.MaxContent);
-            branchGroups.Rows = [share, share, share, share];
+            branchGroups.Rows = [share, share, share, share, share, share];
+            // Upstream's pinned local branches, over the others, while there are any.
+            var pinned = new BranchTree(vm);
+            Bind.OneWay(vm, nameof(vm.PinnedBranchTrees), () => vm.PinnedBranchTrees, trees => pinned.Nodes = trees, owner: sidebar);
+            var pinnedHeader = Group(branchGroups, vm, "Pin", "Repository.PinnedBranches", nameof(vm.PinnedBranchTrees), () => $"({vm.PinnedBranchTrees?.Count ?? 0})",
+                nameof(vm.IsPinnedBranchGroupExpanded), () => vm.IsPinnedBranchGroupExpanded, v => vm.IsPinnedBranchGroupExpanded = v,
+                pinned.View, [], branches: true);
             var local = new BranchTree(vm);
             Bind.OneWay(vm, nameof(vm.LocalBranchTrees), () => vm.LocalBranchTrees, trees => local.Nodes = trees, owner: sidebar);
-            Group(branchGroups, vm, "Local", "Repository.LocalBranches", nameof(vm.LocalBranchesCount), () => $"({vm.LocalBranchesCount})",
+            var localHeader = Group(branchGroups, vm, "Local", "Repository.LocalBranches", nameof(vm.LocalBranchesCount), () => $"({vm.LocalBranchesCount})",
                 nameof(vm.IsLocalBranchGroupExpanded), () => vm.IsLocalBranchGroupExpanded, v => vm.IsLocalBranchGroupExpanded = v,
                 local.View, [SortButton(vm, nameof(vm.IsSortingLocalBranchByName), () => vm.IsSortingLocalBranchByName,
                     v => vm.IsSortingLocalBranchByName = v, "Repository.BranchSort",
@@ -364,6 +378,13 @@ namespace SourceGit.Views
                     "Repository.BranchSort.ByName", "Repository.BranchSort.ByCommitterDate"),
                     HeaderButton("Remote.Add", "Repository.Remotes.Add", vm.AddRemote)], branches: true);
             sidebar.Add(branchGroups);
+            // The local branches' header spaces itself from the pinned group only
+            // while that shows.
+            Bind.OneWay(vm, nameof(vm.HasPinnedBranches), () => vm.HasPinnedBranches, any =>
+            {
+                pinnedHeader.IsVisible = any;
+                localHeader.Margin = any ? new Thickness(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None) : new Thickness(0);
+            }, owner: sidebar);
 
             // Several at once, as upstream's: deleting them. Upstream's
             // visible tags (the filter applied), as a list or the platform's
@@ -469,6 +490,7 @@ namespace SourceGit.Views
             var clears = new List<Action>
             {
                 () => local.View.SelectedItems = [],
+                () => pinned.View.SelectedItems = [],
                 () => remotes.View.SelectedItems = [],
                 () => tags.SelectedItems = [],
                 () => submodules.SelectedItems = [],
@@ -487,6 +509,7 @@ namespace SourceGit.Views
             tags.SelectionChanged += s => { if (s.Count > 0) Only(2); };
             submodules.SelectionChanged += s => { if (s.Count > 0) Only(3); };
             worktrees.SelectionChanged += s => { if (s.Count > 0) Only(4); };
+            pinned.View.SelectionChanged += s => { if (s.Count > 0) Only(5); };
             return sidebar;
         }
 
@@ -499,7 +522,7 @@ namespace SourceGit.Views
         /// while it has rows, before the others); then its list, while it's
         /// open.
         /// </summary>
-        private static void Group(Container sidebar, ViewModels.Repository vm, string icon, string title,
+        private static Row Group(Container sidebar, ViewModels.Repository vm, string icon, string title,
             string countProperty, Func<string> count, string expandedProperty, Func<bool> expanded, Action<bool> setExpanded,
             ListView list, Node[] buttons, Node[] withRows = null, bool branches = false)
         {
@@ -562,6 +585,7 @@ namespace SourceGit.Views
             if (branches)
                 list.Margin = new Thickness(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None);
             sidebar.Add(list);
+            return header;
         }
 
         /// <summary>A group header's button. As the toolbar's: upstream's

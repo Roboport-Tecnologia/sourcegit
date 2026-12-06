@@ -17,13 +17,35 @@ namespace SourceGit.Views
         public static Node Create(ViewModels.SearchCommitContext ctx)
         {
             var panel = new Column { AlignItems = Align.Stretch, Padding = new Thickness(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Sm) };
-            panel.Add(new Text(App.Text("Repository.Search"))
+            // Upstream's back button before the title, which stays centred, and
+            // Escape: both leave the search, as Ctrl+Shift+F does. Escape goes to
+            // the field first, which uses it to close its suggestions.
+            var header = new Row { AlignItems = Align.Center, Margin = new Thickness(Spacing.Xs, Spacing.None) };
+            var back = new Button(App.Text("Repository.Search.Back"))
+            {
+                Icon = Icons.Get("ArrowLeft", 14),
+                IconOnly = true,
+                Style = ButtonStyle.Borderless,
+                ToolTip = App.Text("Repository.Search.Back"),
+            };
+            back.Click += ctx.StopSearch;
+            // Equal sides round the title keep it in the middle of the panel.
+            var start = new Row { AlignItems = Align.Center };
+            start.Grow = 1;
+            start.Basis = 0;
+            start.Add(back);
+            header.Add(start);
+            header.Add(new Text(App.Text("Repository.Search"))
             {
                 Color = Color.SecondaryLabel,
                 Weight = FontWeight.Bold,
-                Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.Sm, Spacing.None),
-                AlignSelf = Align.Center,
             });
+            var end = new Row();
+            end.Grow = 1;
+            end.Basis = 0;
+            header.Add(end);
+            panel.Add(header);
+            panel.OnKey(Shortcut.Of(Key.Escape), ctx.StopSearch);
 
             // Upstream searches on Return: git takes a while, and a search
             // clears the suggestions.

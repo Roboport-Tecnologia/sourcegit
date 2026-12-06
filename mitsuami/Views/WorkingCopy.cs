@@ -64,16 +64,12 @@ namespace SourceGit.Views
             // everything, and the lists' view mode.
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = Metrics.Bar };
             top.Shrink = 0;
-            // Upstream's sidebar toggle: the repository's sidebar hides
-            // while the local changes show.
+            // Upstream's sidebar toggle, here only while the sidebar is
+            // collapsed: the sidebar has it otherwise, in the same place.
             var layout = prefs.Layout;
-            var sidebar = new Button(App.Text("WorkingCopy.CollapseSidebar")) { IconOnly = true, Style = ButtonStyle.Borderless };
-            Bind.OneWay(layout, nameof(layout.IsSidebarCollapsedInLocalChanges), () => layout.IsSidebarCollapsedInLocalChanges, collapsed =>
-            {
-                sidebar.Icon = Icons.Get(collapsed ? "Sidebar.Collapsed" : "Sidebar.Expanded", 15);
-                sidebar.ToolTip = App.Text(collapsed ? "WorkingCopy.ExpandSidebar" : "WorkingCopy.CollapseSidebar");
-            }, owner: sidebar);
-            sidebar.Click += () => layout.IsSidebarCollapsedInLocalChanges = !layout.IsSidebarCollapsedInLocalChanges;
+            var sidebar = SidebarToggle();
+            Bind.OneWay(layout, nameof(layout.IsSidebarCollapsedInLocalChanges), () => layout.IsSidebarCollapsedInLocalChanges,
+                collapsed => sidebar.IsVisible = collapsed, owner: sidebar);
             top.Add(sidebar);
             var filter = new SearchInput { Placeholder = App.Text("WorkingCopy.FilterChanges") };
             filter.Grow = 1;
@@ -367,6 +363,19 @@ namespace SourceGit.Views
             }));
             tools.Add(IconButton("CommitMessageGenerator", "ConventionalCommit",
                 () => ConventionalCommit.Show(repo, text => vm.CommitMessage = text)));
+            // Upstream's issue links: what the repository's issue trackers find in
+            // the message, each to open or copy. A menu button's menu is set ahead,
+            // so it follows the message.
+            var issues = new MenuButton(App.Text("WorkingCopy.IssueLinks"))
+            {
+                Icon = Icons.Get("Issue", 13),
+                IconOnly = true,
+                Style = ButtonStyle.Borderless,
+                ToolTip = App.Text("WorkingCopy.IssueLinks"),
+            };
+            Bind.OneWay(vm, nameof(vm.CommitMessage), () => vm.CommitMessage,
+                message => issues.Menu = IssueLinksMenu(repo, message), owner: issues);
+            tools.Add(issues);
             footer.Add(tools);
 
             var space = new Column();
@@ -389,6 +398,56 @@ namespace SourceGit.Views
             Bind.OneWay(prefs, nameof(prefs.SubjectGuideLength), () => prefs.SubjectGuideLength, _ => ShowCount(), owner: footer);
             box.Add(footer);
             return box;
+        }
+
+        /// <summary>Upstream's <c>sidebar_expander</c>: hides or shows the
+        /// repository's sidebar while the local changes show.</summary>
+        internal static Button SidebarToggle()
+        {
+            var layout = ViewModels.Preferences.Instance.Layout;
+            var button = new Button(App.Text("WorkingCopy.CollapseSidebar")) { IconOnly = true, Style = ButtonStyle.Borderless };
+            Bind.OneWay(layout, nameof(layout.IsSidebarCollapsedInLocalChanges), () => layout.IsSidebarCollapsedInLocalChanges, collapsed =>
+            {
+                button.Icon = Icons.Get(collapsed ? "Sidebar.Collapsed" : "Sidebar.Expanded", 15);
+                button.ToolTip = App.Text(collapsed ? "WorkingCopy.ExpandSidebar" : "WorkingCopy.CollapseSidebar");
+            }, owner: button);
+            button.Click += () => layout.IsSidebarCollapsedInLocalChanges = !layout.IsSidebarCollapsedInLocalChanges;
+            return button;
+        }
+
+        /// <summary>Upstream's <c>OnOpenIssueLinks</c>: each link the issue
+        /// trackers find in <paramref name="message"/>, once, in the order
+        /// they come, as what matched and where it goes, to open or copy; or a
+        /// line saying there are none.</summary>
+        private static IReadOnlyList<MenuEntry> IssueLinksMenu(ViewModels.Repository repo, string message)
+        {
+            message ??= string.Empty;
+            var elems = new List<Models.InlineElement>();
+            foreach (var tracker in repo.IssueTrackers)
+            {
+                var collector = new Models.InlineElementCollector();
+                tracker.Matches(collector, message);
+                for (var i = 0; i < collector.Count; i++)
+                    elems.Add(collector[i]);
+            }
+            elems.Sort((l, r) => l.Start.CompareTo(r.Start));
+
+            var menu = new List<MenuEntry>();
+            var seen = new HashSet<string>();
+            foreach (var elem in elems)
+            {
+                if (elem.Type != Models.InlineElementType.Link || !seen.Add(elem.Link))
+                    continue;
+                var link = elem.Link;
+                menu.Add(new Submenu($"{message.Substring(elem.Start, elem.Length)}  →  {link}",
+                [
+                    new MenuItem(App.Text("IssueLinkCM.OpenInBrowser"), () => Native.OS.OpenBrowser(link)),
+                    new MenuItem(App.Text("IssueLinkCM.CopyLink"), () => Clipboard.SetText(link)),
+                ]));
+            }
+            if (menu.Count == 0)
+                menu.Add(new MenuItem(App.Text("WorkingCopy.NoIssueLinksFound"), () => { }) { Enabled = false });
+            return menu;
         }
 
         /// <summary>Upstream's <c>CommitMessageTextBox</c>'s subject length:

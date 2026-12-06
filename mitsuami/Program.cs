@@ -157,7 +157,8 @@ namespace SourceGit
             Models.AvatarManager.Instance.Start();
 
             App.CreateLauncher(s_startupRepo);
-            _ = ViewModels.Welcome.Instance.UpdateStatusAsync(false, null);
+            if (pref.CheckRepositoryStatusOnWelcome)
+                _ = ViewModels.Welcome.Instance.UpdateStatusAsync(false, ViewModels.Welcome.Instance.StatusCheckCancellationToken);
         }
     }
 }
