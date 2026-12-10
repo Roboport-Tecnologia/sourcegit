@@ -3,22 +3,24 @@
 # (`gh workflow run edge.yml --ref mitsuami`). Upstream's workflows build
 # its Avalonia app and stay as they are.
 #
-# The port builds against the heads of sibling repositories, checked out
-# beside this one as on the maintainer's machine: mitsuamia (the C# layer),
-# mitsuami-extras (whose C ABI library has mitsuami's in it), bemtvi (the code
-# view's editor) and mitsuami. The code view's manifest patches bemtvi's
-# mitsuami, from crates.io, and extras' C ABI, from a release's tag, to the
-# mitsuami checkout: one mitsuami in the process. So mitsuami's ref has to be
-# the release those take, or a compatible one. Its packaging scripts sign,
-# notarize and make the AppImages.
+# The port builds against sibling repositories, checked out beside this one
+# as on the maintainer's machine: mitsuamia (the C# layer), mitsuami-extras
+# (whose C ABI library has mitsuami's in it), bemtvi (the code view's editor)
+# and mitsuami. The first three build from their heads; mitsuami from the
+# release pinned below. The code view's manifest patches bemtvi's mitsuami,
+# from crates.io, and extras' C ABI, from a release's tag, to the mitsuami
+# checkout: one mitsuami in the process. So mitsuami's ref has to be the
+# release those take, or a compatible one: bump it with extras, and with the
+# code view's lockfile. Its packaging scripts sign, notarize and make the
+# AppImages.
 name: Edge
 
 on:
   workflow_dispatch:
     inputs:
       mitsuami:
-        description: mitsuami's branch, tag or commit, for its packaging scripts
-        default: main
+        description: mitsuami's branch, tag or commit, for the crates and packaging scripts
+        default: v2.5.4
       mitsuamia:
         description: mitsuamia's branch, tag or commit
         default: main

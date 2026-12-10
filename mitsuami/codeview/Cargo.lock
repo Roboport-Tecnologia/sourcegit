@@ -310,13 +310,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bemtvi-regex",
+ "bemtvi-ropey",
  "encoding_rs",
  "getrandom 0.4.3",
  "globset",
  "nucleo-matcher",
  "pulldown-cmark",
  "regex",
- "ropey",
  "serde",
  "unicode-segmentation",
  "unicode-width",
@@ -362,9 +362,9 @@ dependencies = [
  "anyhow",
  "async-lsp",
  "bemtvi-core",
+ "bemtvi-ropey",
  "futures",
  "lsp-types",
- "ropey",
  "serde",
  "serde_json",
  "tokio",
@@ -416,6 +416,15 @@ name = "bemtvi-regex"
 version = "0.1.0"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "bemtvi-ropey"
+version = "2.0.0-beta.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f45d7f54b4a39ea0994d5069e8048612ba53762a0de16daeacc1b3f2a804907c"
+dependencies = [
+ "str_indices",
 ]
 
 [[package]]
@@ -473,9 +482,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bemtvi-core",
+ "bemtvi-ropey",
  "flate2",
  "libloading 0.9.1",
- "ropey",
  "rquickjs",
  "serde_json",
  "sha2",
@@ -3687,7 +3696,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "mitsuami-appkit",
  "mitsuami-core",
@@ -3701,7 +3710,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-appkit"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "block2",
  "dispatch2",
@@ -3720,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-core"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg",
@@ -3751,7 +3760,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-ffi"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "mitsuami",
  "png",
@@ -3759,7 +3768,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-gtk"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -3771,14 +3780,14 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-headless"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "mitsuami-core",
 ]
 
 [[package]]
 name = "mitsuami-kirigami"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "cc",
  "glib",
@@ -3790,7 +3799,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-linux"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "gio",
  "glib",
@@ -3804,7 +3813,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-macros"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "fluent-syntax",
  "proc-macro2",
@@ -3815,14 +3824,14 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-reactive"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "slotmap",
 ]
 
 [[package]]
 name = "mitsuami-test"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "inventory",
  "mitsuami-appkit",
@@ -3839,7 +3848,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-test-macros"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3848,7 +3857,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-widgets"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "mitsuami-core",
  "mitsuami-reactive",
@@ -3856,7 +3865,7 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-winui"
-version = "2.5.2"
+version = "2.5.4"
 dependencies = [
  "mitsuami-core",
  "mitsuami-widgets",
@@ -5168,15 +5177,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a4e1d4b9b938a26d2996af33229f0ca0956c652c1375067f0b45291c1df8417"
 dependencies = [
  "rmp",
-]
-
-[[package]]
-name = "ropey"
-version = "2.0.0-beta.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4045a00dc327d084a2bbf126976e14125b54f23bd30511d45b842eba76c52d74"
-dependencies = [
- "str_indices",
 ]
 
 [[package]]
