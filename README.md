@@ -6,19 +6,80 @@
 [![latest](https://img.shields.io/github/v/release/sourcegit-org/sourcegit.svg)](https://github.com/sourcegit-org/sourcegit/releases/latest)
 [![downloads](https://img.shields.io/github/downloads/sourcegit-org/sourcegit/total)](https://github.com/sourcegit-org/sourcegit/releases)
 
+## This fork: SourceGit on mitsuami
+
+This is the `mitsuami` branch of [Roboport-Tecnologia/sourcegit](https://github.com/Roboport-Tecnologia/sourcegit). It ports SourceGit from Avalonia to [mitsuami](https://github.com/Roboport-Tecnologia/mitsuami), a declarative UI library that renders with each platform's own controls: AppKit on macOS, WinUI 3 on Windows, and GTK 4 (libadwaita) or Qt Quick with Kirigami (KDE Plasma) on Linux. A button is an `NSButton` on macOS and a `gtk::Button` on GNOME, so it looks and behaves like the platform's other buttons. Spacing, menus, sheets, trees and the light/dark appearance also come from the platform.
+
+The port is a proof of concept. It also serves as the first real app for [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia), mitsuami's C# bindings. Most of the app is left alone:
+
+* **Upstream's code is compiled as is.** `src/Models`, `src/ViewModels`, `src/Commands`, `src/AI` and `src/Native` build unchanged into the port (`mitsuami/SourceGit.Mitsuami.csproj`). Small stand-ins for the Avalonia types they use live in `mitsuami/Shims`. Locales and icons are upstream's, embedded.
+* **Only the views are new.** `mitsuami/Views` replaces the `.axaml` views with mitsuami ones, built on the same view models.
+* **The code views are an embedded editor.** Diffs, blame, file contents, the merge editor and the commit message box run in [bemtvi](https://github.com/bemtvi/bemtvi), a vim-style editor with modeless, vim and helix modes. Its features are Lua plugins in `mitsuami/codeview`, which has its own [README](mitsuami/codeview/README.md).
+* **Upstream merges stay easy.** Upstream releases are merged into this branch regularly. Upstream's Avalonia app and workflows are left as they are.
+
+The port keeps its preferences in a `SourceGit.Mitsuami` folder next to upstream's. On first run it starts with a copy of upstream's `preference.json` and `external_editors.json`, so both apps can be installed side by side. Port-only settings (editor mode, colorscheme, diff context…) go in `mitsuami.json` in the same folder.
+
+### Getting it
+
+Pre-built packages are published as the [`edge`](https://github.com/Roboport-Tecnologia/sourcegit/releases/tag/edge) pre-release. Each run of `.github/workflows/edge.yml` replaces it:
+
+| Platform | Package                                                      |
+|----------|--------------------------------------------------------------|
+| macOS    | `SourceGit-mitsuami-macos-{arm64,x86_64}.dmg`                |
+| Windows  | `SourceGit-mitsuami-windows-x86_64.zip`                      |
+| Linux    | `SourceGit-mitsuami-linux-x86_64-{gtk,kde}.AppImage`         |
+
+### Building it
+
+The port builds against sibling checkouts of [mitsuami](https://github.com/Roboport-Tecnologia/mitsuami), [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia), [mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras) and [bemtvi](https://github.com/bemtvi/bemtvi), placed next to this repository:
+
+```
+work/
+├── sourcegit/        (this repository, on the mitsuami branch)
+├── mitsuami/
+├── mitsuamia/
+├── mitsuami-extras/
+└── bemtvi/
+```
+
+With the .NET 10 SDK and Rust installed (`rustup` picks the toolchain pinned in `mitsuami/codeview/rust-toolchain.toml`), this builds the code view's native library and runs the port:
+
+```sh
+./mitsuami/codeview/run-port.sh [repository]     # Linux / macOS
+.\mitsuami\codeview\run-port.ps1 [repository]    # Windows
+```
+
+`./mitsuami/codeview/test.sh` runs the port's tests (Lua plugin specs, the C ABI, and the C# views against real git) without opening a window.
+
 ## Screenshots
 
-* Dark Theme
+Every capture is the same build of the port. Only the platform differs.
 
-  ![Theme Dark](./screenshots/theme_dark.png)
+* macOS (AppKit)
 
-* Light Theme
+  | Dark | Light |
+  |------|-------|
+  | ![macOS dark](./screenshots/mac_dark.png) | ![macOS light](./screenshots/mac_light.png) |
 
-  ![Theme Light](./screenshots/theme_light.png)
+* Windows (WinUI 3)
 
-* Custom
+  | Dark | Light |
+  |------|-------|
+  | ![Windows dark](./screenshots/windows_dark.png) | ![Windows light](./screenshots/windows_light.png) |
 
-  You can find custom themes from [sourcegit-theme](https://github.com/sourcegit-org/sourcegit-theme.git). And welcome to share your own themes.
+* Linux, GNOME (GTK 4 / libadwaita)
+
+  | Dark | Light |
+  |------|-------|
+  | ![GNOME dark](./screenshots/gtk_dark.png) | ![GNOME light](./screenshots/gtk_light.png) |
+
+* Linux, KDE Plasma (Qt Quick / Kirigami)
+
+  | Dark | Light |
+  |------|-------|
+  | ![KDE dark](./screenshots/kde_dark.png) | ![KDE light](./screenshots/kde_light.png) |
+
+The rest of this README is upstream's and describes SourceGit itself. Custom themes from [sourcegit-theme](https://github.com/sourcegit-org/sourcegit-theme.git) are an Avalonia feature: the port uses the platform's appearance instead.
 
 ## Highlights
 
