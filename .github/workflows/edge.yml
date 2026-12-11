@@ -259,7 +259,9 @@ jobs:
   # Kirigami library has GTK in it too: mitsuami-ffi asks for mitsuami's
   # default features, which extras can't turn off. .NET finds the system's
   # ICU, as upstream's AppImage does. Native AOT links with clang, as
-  # upstream's build does.
+  # upstream's build does. librsvg2-common is only a recommends of GTK, so
+  # it's named: without its pixbuf loader the AppImage can't draw the
+  # symbolic SVG icons mitsuami writes.
   linux:
     name: Build for Linux (${{ matrix.toolkit }})
     needs: refs
@@ -273,6 +275,7 @@ jobs:
             install: >-
               apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
               curl ca-certificates git build-essential clang zlib1g-dev pkg-config file patchelf libicu74 libgtk-4-dev libadwaita-1-dev
+              librsvg2-common
           - toolkit: kde
             image: fedora:42
             features: --features kde
