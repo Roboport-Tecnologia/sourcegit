@@ -250,12 +250,11 @@ namespace SourceGit.Views
                 }
                 else
                 {
-                    // A menu button's icon has the platform's colour: it
-                    // takes none of its own.
                     var menu = new MenuButton(title)
                     {
                         IsIconOnly = true,
                         Style = ButtonStyle.Borderless,
+                        TextColor = SemanticColor.Accent,
                         Menu = links.Select(link => (MenuEntry)new MenuItem(link.Name, () => Native.OS.OpenBrowser($"{link.URLPrefix}{commit.SHA}"))).ToList(),
                     };
                     menu.SetIcon(icon);

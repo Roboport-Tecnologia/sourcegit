@@ -4,12 +4,12 @@ using System.Threading.Tasks;
 using Mitsuamia;
 using Mitsuamia.Interop;
 
-using static SourceGit.Tests.Interop.MimiRopTesting;
+using static Mitsuamia.Interop.Mimi;
 
 namespace SourceGit.Tests
 {
     /// <summary>What the user does, through mitsuami's testing extension
-    /// (<c>MIMI_ROP_testing</c>, bindings in <c>Interop/</c>): a control found by the name
+    /// (<c>MIMI_ROP_testing</c>): a control found by the name
     /// assistive technology reads and pressed through the platform's accessibility, and a
     /// window's close asked as its close button asks it. The tests run in the app itself,
     /// on a private Broadway display (<c>codeview/test.sh</c>).</summary>
@@ -23,7 +23,7 @@ namespace SourceGit.Tests
                 MitsuamiException.ThrowIfFailed(mimiFindNodeByA11yLabelROP(window.Handle, label, &node), nameof(mimiFindNodeByA11yLabelROP));
             if (node.IsNull)
                 throw new InvalidOperationException($"Nothing named '{name}'");
-            var result = mimiPerformA11yActionROP(node, Interop.MimiA11yActionROP.MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, null);
+            var result = mimiPerformA11yActionROP(node, MimiA11yActionROP.MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, null);
             if (result < 0)
                 throw new InvalidOperationException($"'{name}' can't be pressed ({result})");
         }
