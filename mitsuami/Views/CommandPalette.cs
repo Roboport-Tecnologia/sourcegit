@@ -86,7 +86,7 @@ namespace SourceGit.Views
             // Rows are kept per item by equality: pages, nodes, workspaces,
             // commands and branches are the view models' own objects, files
             // are strings.
-            var list = new ListView<object>(spec.Row)
+            var list = new ListView<object>(spec.Row, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
             {
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,

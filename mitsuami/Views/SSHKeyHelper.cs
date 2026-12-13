@@ -47,7 +47,7 @@ namespace SourceGit.Views
                 name.MinWidth = 0;
                 line.Add(name);
                 return line;
-            })
+            }, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((Models.SSHKeyPair k) => k.PrivateKeyPath),

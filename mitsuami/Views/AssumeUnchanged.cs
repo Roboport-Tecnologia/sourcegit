@@ -29,7 +29,7 @@ namespace SourceGit.Views
             var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Gap = Spacing.Lg };
             area.Grow = 1;
             area.MinHeight = 0;
-            var files = new ListView<string>(file => Row(vm, file))
+            var files = new ListView<string>(file => Row(vm, file), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,

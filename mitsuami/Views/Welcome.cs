@@ -53,7 +53,7 @@ namespace SourceGit.Views
             // Rows are kept per node: the preferences keep the same nodes.
             var list = new TreeView<ViewModels.RepositoryNode>(node => Row(vm, node),
                 node => node.IsRepository ? null : node.SubNodes.Where(n => n.IsVisible).ToList(),
-                RowMoveFlags.OntoRows | RowMoveFlags.BetweenRows)
+                RowMoveFlags.OntoRows | RowMoveFlags.BetweenRows, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 30)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((ViewModels.RepositoryNode node) => node.Id),

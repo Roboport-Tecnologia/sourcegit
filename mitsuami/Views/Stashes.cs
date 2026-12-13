@@ -112,7 +112,7 @@ namespace SourceGit.Views
         /// </summary>
         private static ListView<Models.Stash> StashList(ViewModels.Repository repo, ViewModels.StashesPage vm)
         {
-            var list = new ListView<Models.Stash>(s => Row(repo, vm, s))
+            var list = new ListView<Models.Stash>(s => Row(repo, vm, s), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 50)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((Models.Stash s) => s.SHA),
@@ -136,7 +136,7 @@ namespace SourceGit.Views
             list.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () =>
             {
                 if (vm.SelectedStash is { } stash)
-                    Clipboard.SetText(stash.Message);
+                    App.CopyText(stash.Message);
             });
             return list;
         }
@@ -221,7 +221,7 @@ namespace SourceGit.Views
                     }
                 }),
                 new MenuSeparator(),
-                new MenuItem(App.Text("StashCM.CopyMessage"), () => Clipboard.SetText(stash.Message)),
+                new MenuItem(App.Text("StashCM.CopyMessage"), () => App.CopyText(stash.Message)),
             ];
         }
 

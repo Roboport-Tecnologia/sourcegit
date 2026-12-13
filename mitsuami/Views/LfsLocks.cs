@@ -29,7 +29,7 @@ namespace SourceGit.Views
             var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Gap = Spacing.Lg };
             area.Grow = 1;
             area.MinHeight = 0;
-            var list = new ListView<Models.LFSLock>(l => Row(vm, l))
+            var list = new ListView<Models.LFSLock>(l => Row(vm, l), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
             {
                 ItemComparer = KeyComparer.By((Models.LFSLock l) => l.ID),
                 SelectionMode = SelectionMode.Single,

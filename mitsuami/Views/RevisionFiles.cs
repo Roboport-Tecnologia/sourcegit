@@ -33,7 +33,7 @@ namespace SourceGit.Views
         {
             Newest = this;
             _vm = vm;
-            _list = new TreeView<ViewModels.RevisionFileTreeNode>(Row, n => n.IsFolder ? n.Children : null)
+            _list = new TreeView<ViewModels.RevisionFileTreeNode>(Row, n => n.IsFolder ? n.Children : null, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 24)
             {
                 ItemComparer = KeyComparer.By((ViewModels.RevisionFileTreeNode n) => n.Backend.Path),
                 SelectionMode = SelectionMode.Single,
@@ -302,8 +302,8 @@ namespace SourceGit.Views
                     new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { IsEnabled = Directory.Exists(full) },
                     new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, obj.Path, commit.SHA)),
                     new MenuSeparator(),
-                    new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(obj.Path)),
-                    new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)),
+                    new MenuItem(App.Text("CopyPath"), () => App.CopyText(obj.Path)),
+                    new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(full)),
                 ];
             }
 
@@ -352,8 +352,8 @@ namespace SourceGit.Views
                     actions.Select(a => (MenuEntry)new MenuItem(a.Item2.Name, () => _ = repo.ExecCustomActionAsync(a.Item1, target))).ToList()));
                 menu.Add(new MenuSeparator());
             }
-            menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(obj.Path)));
-            menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)));
+            menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(obj.Path)));
+            menu.Add(new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(full)));
             return menu;
         }
 

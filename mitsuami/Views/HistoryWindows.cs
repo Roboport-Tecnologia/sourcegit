@@ -33,7 +33,7 @@ namespace SourceGit.Views
             split.Grow = 1;
             split.MinHeight = 0;
             var list = new ListView<Models.Commit>(
-                c => Row(c.Author, c.SHA, c.AuthorTime, c.Subject, () => vm.NavigateToCommit(c), () => vm.GetCommitFullMessage(c)))
+                c => Row(c.Author, c.SHA, c.AuthorTime, c.Subject, () => vm.NavigateToCommit(c), () => vm.GetCommitFullMessage(c)), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 48)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
@@ -64,7 +64,7 @@ namespace SourceGit.Views
             split.Grow = 1;
             split.MinHeight = 0;
             var list = new ListView<Models.FileVersion>(
-                v => Row(v.Author, v.SHA, v.AuthorTime, v.Subject, () => vm.NavigateToCommit(v), () => vm.GetCommitFullMessage(v)))
+                v => Row(v.Author, v.SHA, v.AuthorTime, v.Subject, () => vm.NavigateToCommit(v), () => vm.GetCommitFullMessage(v)), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 48)
             {
                 SelectionMode = SelectionMode.Multiple,
                 ItemComparer = KeyComparer.By((Models.FileVersion v) => v.SHA),

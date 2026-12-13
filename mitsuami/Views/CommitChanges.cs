@@ -116,8 +116,8 @@ namespace SourceGit.Views
                 menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, folder, commit.SHA)));
                 menu.Add(SaveAsPatch(vm, changes));
                 menu.Add(new MenuSeparator());
-                menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(folder)));
-                menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)));
+                menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(folder)));
+                menu.Add(new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(full)));
                 return menu;
             }
             if (changes.Count > 1)
@@ -141,8 +141,8 @@ namespace SourceGit.Views
             {
                 menu.Add(SaveAsPatch(vm, [change]));
                 menu.Add(new MenuSeparator());
-                menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(change.Path)));
-                menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(path)));
+                menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(change.Path)));
+                menu.Add(new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(path)));
                 return menu;
             }
             menu.Add(Open(vm, change));
@@ -175,8 +175,8 @@ namespace SourceGit.Views
                 menu.Add(new Submenu(App.Text("FileCM.CustomAction"), custom));
                 menu.Add(new MenuSeparator());
             }
-            menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(change.Path)));
-            menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(path)));
+            menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(change.Path)));
+            menu.Add(new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(path)));
             return menu;
         }
 

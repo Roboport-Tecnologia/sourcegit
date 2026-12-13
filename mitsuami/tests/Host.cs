@@ -1,84 +1,40 @@
 using System;
-using System.ComponentModel;
-using System.Reflection;
 using System.Threading.Tasks;
 
 using Mitsuamia;
+using Mitsuamia.Interop;
+
+using static SourceGit.Tests.Interop.MimiRopTesting;
 
 namespace SourceGit.Tests
 {
-    /// <summary>What the user does, done to the port's own nodes: the tests run in the app
-    /// itself, on a private Broadway display (<c>codeview/test.sh</c>), so nothing opens on the
-    /// desktop. Events are raised as the platform's would raise them.</summary>
-    public static class Host
+    /// <summary>What the user does, through mitsuami's testing extension
+    /// (<c>MIMI_ROP_testing</c>, bindings in <c>Interop/</c>): a control found by the name
+    /// assistive technology reads and pressed through the platform's accessibility, and a
+    /// window's close asked as its close button asks it. The tests run in the app itself,
+    /// on a private Broadway display (<c>codeview/test.sh</c>).</summary>
+    public static unsafe class Host
     {
-        /// <summary>A button in <paramref name="window"/> by its label or accessible name,
-        /// pressed.</summary>
+        /// <summary>A control in <paramref name="window"/> by its accessible name, pressed.</summary>
         public static void Press(Window window, string name)
         {
-            var node = Find(window, name) ?? throw new InvalidOperationException($"Nothing named '{name}'");
-            switch (node)
-            {
-                case Button { IsEnabled: false } or ToggleButton { IsEnabled: false }:
-                    throw new InvalidOperationException($"'{name}' can't be pressed");
-                case ToggleButton toggle:
-                    toggle.IsChecked = !toggle.IsChecked;
-                    Raise(toggle, "_toggled", toggle.IsChecked);
-                    Raise(toggle, "_clicked");
-                    break;
-                default:
-                    Raise(node, "_clicked");
-                    break;
-            }
+            MimiNode node;
+            fixed (byte* label = Utf8.Bytes(name))
+                MitsuamiException.ThrowIfFailed(mimiFindNodeByA11yLabelROP(window.Handle, label, &node), nameof(mimiFindNodeByA11yLabelROP));
+            if (node.IsNull)
+                throw new InvalidOperationException($"Nothing named '{name}'");
+            var result = mimiPerformA11yActionROP(node, Interop.MimiA11yActionROP.MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, null);
+            if (result < 0)
+                throw new InvalidOperationException($"'{name}' can't be pressed ({result})");
         }
 
         /// <summary>Clicks a window's close button, as the user would: its <c>Closing</c>
         /// handlers may keep it.</summary>
-        public static void Close(Window window)
-        {
-            var args = new CancelEventArgs();
-            Raise(window, nameof(Window.Closing), args);
-            if (!args.Cancel)
-                window.Close();
-        }
+        public static void Close(Window window) =>
+            MitsuamiException.ThrowIfFailed(mimiRequestWindowCloseROP(window.Handle), nameof(mimiRequestWindowCloseROP));
 
         /// <summary>An ex command in an editor, as <c>:</c> runs it.</summary>
-        public static void Command(Interop.Editor editor, string command) => editor.RunCommand(command);
-
-        private static Node Find(Node node, string name)
-        {
-            var label = node switch
-            {
-                Button b => b.Label,
-                ToggleButton t => t.Label,
-                SplitButton s => s.Label,
-                _ => null,
-            };
-            if (label == name || (node.AccessibleName.Length > 0 && node.AccessibleName == name))
-                return node;
-            foreach (var child in node.Children)
-            {
-                if (Find(child, name) is { } found)
-                    return found;
-            }
-            return null;
-        }
-
-        /// <summary>Calls an event's handlers, as the node's dispatch does when the platform
-        /// reports it: the generated classes keep them in a private field.</summary>
-        private static void Raise(object node, string field, params object[] args)
-        {
-            for (var type = node.GetType(); type != null; type = type.BaseType)
-            {
-                var info = type.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                if (info != null)
-                {
-                    (info.GetValue(node) as Delegate)?.DynamicInvoke(args);
-                    return;
-                }
-            }
-            throw new InvalidOperationException($"{node.GetType().Name} has no {field}");
-        }
+        public static void Command(SourceGit.Interop.Editor editor, string command) => editor.RunCommand(command);
     }
 
     public static class Check

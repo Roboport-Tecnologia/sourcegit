@@ -126,7 +126,7 @@ namespace SourceGit.Views
                 Bind.OneWay(vm, nameof(vm.BaseName), name, n => named.Text = side()?.IsCurrentHead == true ? $"✓ {n}" : n ?? "", owner: named);
                 heading.Add(named);
                 page.Add(heading);
-                var list = new ListView<Models.Commit>(Row)
+                var list = new ListView<Models.Commit>(Row, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
                 {
                     ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
                     SelectionMode = SelectionMode.Multiple,
@@ -141,7 +141,7 @@ namespace SourceGit.Views
                         vm.NavigateTo(commit.SHA);
                 };
                 list.ContextMenuBuilder = () => CommitMenu(vm, list.SelectedItems.ToList(), side());
-                list.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => Clipboard.SetText(Lines(list.SelectedItems.ToList())));
+                list.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => App.CopyText(Lines(list.SelectedItems.ToList())));
                 var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
                 area.Grow = 1;
                 area.MinHeight = 0;
@@ -184,7 +184,7 @@ namespace SourceGit.Views
                 menu.Add(new MenuItem(App.Text("CommitCM.CherryPickMultiple"), () => vm.CherryPick(commits)));
                 menu.Add(new MenuSeparator());
             }
-            menu.Add(new MenuItem(App.Text("Copy"), () => Clipboard.SetText(Lines(commits))));
+            menu.Add(new MenuItem(App.Text("Copy"), () => App.CopyText(Lines(commits))));
             return menu;
         }
 

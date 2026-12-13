@@ -107,7 +107,7 @@ namespace SourceGit.Views
             var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Sm };
             left.Width = 256;
             left.Shrink = 0;
-            var authors = new ListView<Models.StatisticsAuthor>(AuthorRow)
+            var authors = new ListView<Models.StatisticsAuthor>(AuthorRow, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 ItemComparer = KeyComparer.By((Models.StatisticsAuthor a) => a.User.ToString()),
                 SelectionMode = SelectionMode.Single,

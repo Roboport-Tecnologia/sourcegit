@@ -525,7 +525,7 @@ namespace SourceGit.Views
                 if (trackStatus && t is Models.Branch { IsTrackStatusVisible: true } branch)
                     row.Add(new TextBlock(branch.TrackStatusDescription) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                 return row;
-            })
+            }, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((object t) => t switch

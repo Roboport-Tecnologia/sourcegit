@@ -31,7 +31,7 @@ namespace SourceGit.Views
             split.Grow = 1;
             split.MinHeight = 0;
             var durations = new Dictionary<ViewModels.CommandLog, TextBlock>();
-            var list = new ListView<ViewModels.CommandLog>(log => Row(vm, log, durations))
+            var list = new ListView<ViewModels.CommandLog>(log => Row(vm, log, durations), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
             {
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,
@@ -153,7 +153,7 @@ namespace SourceGit.Views
         /// <summary>Upstream's log menu: copy it, delete it.</summary>
         private static IReadOnlyList<MenuEntry> Menu(ViewModels.ViewLogs vm, ViewModels.CommandLog log) =>
         [
-            new MenuItem(App.Text("ViewLogs.CopyLog"), () => Clipboard.SetText(log.Content)),
+            new MenuItem(App.Text("ViewLogs.CopyLog"), () => App.CopyText(log.Content)),
             new MenuItem(App.Text("ViewLogs.Delete"), () => vm.Logs.Remove(log)),
         ];
 

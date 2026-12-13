@@ -55,7 +55,7 @@ namespace SourceGit.Views
                 if (vm.IsCommitTimeColumnVisible)
                     columns.Add(new(App.Text("Histories.Header.CommitTime"), r => TimeCell(r, live, commit => commit.CommitterTime)) { Width = 160 });
 
-                var table = new TableView<CommitRow>(columns) { SelectionMode = SelectionMode.Multiple };
+                var table = new TableView<CommitRow>(columns, RowsCreateFlags.NoRowAnimations, CommitGraphRows.RowHeight) { SelectionMode = SelectionMode.Multiple };
                 table.Grow = 1;
 
                 // A refresh brings new commits under the same SHAs, whose rows

@@ -477,7 +477,7 @@ namespace SourceGit.Views
                 [HeaderButton("Loading", "Repository.Submodules.Update", vm.UpdateSubmodules)]);
 
             // A refresh brings new worktrees: their rows are made again.
-            var worktrees = new ListView<ViewModels.Worktree>(w => WorktreeRow(vm, w))
+            var worktrees = new ListView<ViewModels.Worktree>(w => WorktreeRow(vm, w), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 24)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((ViewModels.Worktree w) => w.FullPath),
@@ -703,7 +703,7 @@ namespace SourceGit.Views
 
             // Kept by upstream's name or path, as a refresh makes new nodes: a
             // row and its selection stay with them.
-            public TreeView<object> View { get; } = new(row, children) { ItemComparer = KeyComparer.By(key) };
+            public TreeView<object> View { get; } = new(row, children, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 24) { ItemComparer = KeyComparer.By(key) };
 
             /// <summary>The rows showing: the top nodes, and the children of
             /// each open folder.</summary>

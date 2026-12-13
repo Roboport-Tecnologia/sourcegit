@@ -194,7 +194,7 @@ namespace SourceGit.Views
                 line.Add(text);
                 Bind.OneWay(item, nameProperty, () => name(item), v => text.Text = v ?? "", owner: line);
                 return line;
-            })
+            }, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,

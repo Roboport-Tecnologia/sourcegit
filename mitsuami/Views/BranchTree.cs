@@ -26,7 +26,7 @@ namespace SourceGit.Views
             // Several at once, as upstream's: merging or deleting them.
             // Rows are kept per node, and a refresh brings new nodes: their
             // rows are made again.
-            View = new TreeView<ViewModels.BranchTreeNode>(Row, node => node.IsBranch ? null : node.Children)
+            View = new TreeView<ViewModels.BranchTreeNode>(Row, node => node.IsBranch ? null : node.Children, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 24)
             {
                 ItemComparer = KeyComparer.By((ViewModels.BranchTreeNode node) => node.Path),
                 SelectionMode = SelectionMode.Multiple,
@@ -77,7 +77,7 @@ namespace SourceGit.Views
                 foreach (var node in Current(View.SelectedItems))
                     SidebarMenus.Collect(branches, node);
                 if (branches.Count == 1)
-                    Clipboard.SetText(branches[0].Name);
+                    App.CopyText(branches[0].Name);
             });
         }
 

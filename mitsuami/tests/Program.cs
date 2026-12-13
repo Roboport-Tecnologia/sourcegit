@@ -44,7 +44,7 @@ namespace SourceGit.Tests
             var ran = 0;
             // As the app does (Program.Main), but shown: what a handler throws doesn't end the run.
             Mitsuamia.Application.UnhandledException += e => Console.WriteLine($"  unhandled: {e}");
-            Mitsuamia.Application.Run(SourceGit.Program.Options with { Id = "com.sourcegit-scm.SourceGit.Tests" }, async () =>
+            Mitsuamia.Application.Run(SourceGit.Program.Options with { Id = "com.sourcegit-scm.SourceGit.Tests", Extensions = [.. SourceGit.Program.Options.Extensions, "MIMI_ROP_testing"] }, async () =>
             {
                 // The app ends with its last window: this one stays while the tests open and
                 // close theirs.

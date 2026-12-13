@@ -86,17 +86,17 @@ namespace SourceGit.Views
                     var builder = new StringBuilder();
                     foreach (var c in selected)
                         builder.Append(c.SHA.AsSpan(0, 10)).Append(" - ").AppendLine(c.Subject);
-                    Clipboard.SetText(builder.ToString());
+                    App.CopyText(builder.ToString());
                 }),
                 new MenuSeparator(),
-                new MenuItem(App.Text("CommitCM.CopySHA"), () => Clipboard.SetText(Lines(selected, c => c.SHA))),
-                new MenuItem(App.Text("CommitCM.CopySubject"), () => Clipboard.SetText(Lines(selected, c => c.Subject))),
+                new MenuItem(App.Text("CommitCM.CopySHA"), () => App.CopyText(Lines(selected, c => c.SHA))),
+                new MenuItem(App.Text("CommitCM.CopySubject"), () => App.CopyText(Lines(selected, c => c.Subject))),
                 new MenuItem(App.Text("CommitCM.CopyCommitMessage"), async () =>
                 {
                     var messages = new List<string>();
                     foreach (var c in selected)
                         messages.Add(await vm.GetCommitFullMessageAsync(c));
-                    Clipboard.SetText(string.Join("\n-----\n", messages));
+                    App.CopyText(string.Join("\n-----\n", messages));
                 }),
             ]));
             return menu;
@@ -267,15 +267,15 @@ namespace SourceGit.Views
             menu.Add(new Submenu(App.Text("Copy"),
             [
                 new MenuItem(App.Text("CommitCM.CopySHA") + " - " + App.Text("CommitCM.CopySubject"),
-                    () => Clipboard.SetText($"{commit.SHA.AsSpan(0, 10)} - {commit.Subject}")),
+                    () => App.CopyText($"{commit.SHA.AsSpan(0, 10)} - {commit.Subject}")),
                 new MenuSeparator(),
-                new MenuItem(App.Text("CommitCM.CopySHA"), () => Clipboard.SetText(commit.SHA)),
-                new MenuItem(App.Text("CommitCM.CopySubject"), () => Clipboard.SetText(commit.Subject)),
-                new MenuItem(App.Text("CommitCM.CopyCommitMessage"), async () => Clipboard.SetText(await vm.GetCommitFullMessageAsync(commit))),
-                new MenuItem(App.Text("CommitCM.CopyAuthor"), () => Clipboard.SetText(commit.Author.ToString())),
-                new MenuItem(App.Text("CommitCM.CopyCommitter"), () => Clipboard.SetText(commit.Committer.ToString())),
-                new MenuItem(App.Text("CommitCM.CopyAuthorTime"), () => Clipboard.SetText(Models.DateTimeFormat.Format(commit.AuthorTime))),
-                new MenuItem(App.Text("CommitCM.CopyCommitterTime"), () => Clipboard.SetText(Models.DateTimeFormat.Format(commit.CommitterTime))),
+                new MenuItem(App.Text("CommitCM.CopySHA"), () => App.CopyText(commit.SHA)),
+                new MenuItem(App.Text("CommitCM.CopySubject"), () => App.CopyText(commit.Subject)),
+                new MenuItem(App.Text("CommitCM.CopyCommitMessage"), async () => App.CopyText(await vm.GetCommitFullMessageAsync(commit))),
+                new MenuItem(App.Text("CommitCM.CopyAuthor"), () => App.CopyText(commit.Author.ToString())),
+                new MenuItem(App.Text("CommitCM.CopyCommitter"), () => App.CopyText(commit.Committer.ToString())),
+                new MenuItem(App.Text("CommitCM.CopyAuthorTime"), () => App.CopyText(Models.DateTimeFormat.Format(commit.AuthorTime))),
+                new MenuItem(App.Text("CommitCM.CopyCommitterTime"), () => App.CopyText(Models.DateTimeFormat.Format(commit.CommitterTime))),
             ]));
             return menu;
         }
@@ -319,7 +319,7 @@ namespace SourceGit.Views
             menu.Add(Popup(repo, App.Text("BranchCM.Rename", current.Name), () => new ViewModels.RenameBranch(repo, current)));
             menu.Add(new MenuSeparator());
             GitFlowFinish(menu, repo, current);
-            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(current.Name)));
+            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => App.CopyText(current.Name)));
             return new Submenu(current.Name, menu);
         }
 
@@ -352,7 +352,7 @@ namespace SourceGit.Views
                 GitFlowFinish(menu, repo, branch);
             menu.Add(new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, branch)));
             menu.Add(new MenuSeparator());
-            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(branch.Name)));
+            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => App.CopyText(branch.Name)));
             return new Submenu(branch.Name, menu);
         }
 
@@ -370,7 +370,7 @@ namespace SourceGit.Views
                 new MenuSeparator(),
                 new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, branch)),
                 new MenuSeparator(),
-                new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(name)),
+                new MenuItem(App.Text("BranchCM.CopyName"), () => App.CopyText(name)),
             ]);
         }
 
@@ -384,7 +384,7 @@ namespace SourceGit.Views
                 new MenuSeparator(),
                 new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, tag)),
                 new MenuSeparator(),
-                new MenuItem(App.Text("TagCM.CopyName"), () => Clipboard.SetText(tag.Name)),
+                new MenuItem(App.Text("TagCM.CopyName"), () => App.CopyText(tag.Name)),
             ]);
 
         private static void GitFlowFinish(List<MenuEntry> menu, ViewModels.Repository repo, Models.Branch branch)

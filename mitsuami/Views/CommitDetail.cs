@@ -184,7 +184,7 @@ namespace SourceGit.Views
                     link.Add(new TextBlock(parent.Length > 10 ? parent[..10] : parent) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
                     link.Clicked += () => detail.NavigateTo(parent);
                     link.ToolTip = parent;
-                    link.ContextMenu = [new MenuItem(App.Text("Copy"), () => Clipboard.SetText(parent))];
+                    link.ContextMenu = [new MenuItem(App.Text("Copy"), () => App.CopyText(parent))];
                     ParentTip(link, detail, parent);
                     parents.Add(link);
                 }
@@ -204,7 +204,7 @@ namespace SourceGit.Views
             var message = new TextBlock(full.Trim()) { IsSelectable = true };
             var holder = new Column();
             holder.Add(message);
-            holder.ContextMenu = [new MenuItem(App.Text("CopyAllText"), () => Clipboard.SetText(full))];
+            holder.ContextMenu = [new MenuItem(App.Text("CopyAllText"), () => App.CopyText(full))];
             page.Add(Field(App.Text("CommitDetail.Info.Message"), holder));
         }
 
@@ -381,7 +381,7 @@ namespace SourceGit.Views
             holder.Destroyed += () => gone = true;
             async void Copy()
             {
-                Clipboard.SetText(text);
+                App.CopyText(text);
                 copy.IsHidden = true;
                 check.IsHidden = false;
                 var mine = ++copies;
@@ -423,15 +423,15 @@ namespace SourceGit.Views
             who.Add(new TextBlock(user.Email) { TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 });
             who.ContextMenu =
             [
-                new MenuItem(App.Text("CommitDetail.Info.CopyName"), () => Clipboard.SetText(user.Name)),
-                new MenuItem(App.Text("CommitDetail.Info.CopyEmail"), () => Clipboard.SetText(user.Email)),
-                new MenuItem(App.Text("CommitDetail.Info.CopyNameAndEmail"), () => Clipboard.SetText(user.ToString())),
+                new MenuItem(App.Text("CommitDetail.Info.CopyName"), () => App.CopyText(user.Name)),
+                new MenuItem(App.Text("CommitDetail.Info.CopyEmail"), () => App.CopyText(user.Email)),
+                new MenuItem(App.Text("CommitDetail.Info.CopyNameAndEmail"), () => App.CopyText(user.ToString())),
             ];
             text.Add(who);
             var date = Models.DateTimeFormat.Format(time);
             var when = new Row { Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
             when.Add(new TextBlock(date) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
-            when.ContextMenu = [new MenuItem(App.Text("Copy"), () => Clipboard.SetText(date))];
+            when.ContextMenu = [new MenuItem(App.Text("Copy"), () => App.CopyText(date))];
             text.Add(when);
             half.Add(text);
             return half;

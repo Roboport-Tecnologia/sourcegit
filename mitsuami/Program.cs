@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 
 using Mitsuamia;
+using Mitsuamia.Interop;
 
 namespace SourceGit
 {
@@ -52,12 +53,24 @@ namespace SourceGit
         /// <summary>The app, with the extensions its library has beside mitsuami's core:
         /// extras' text area and field (<c>MIMI_ROP_extras</c>) and bemtvi's editor, the
         /// code view (<c>MIMI_BTV_editor</c>).</summary>
-        internal static ApplicationOptions Options { get; } = new()
-        {
-            Id = "com.sourcegit-scm.SourceGit",
-            Name = "SourceGit",
-            Extensions = ["MIMI_ROP_extras", "MIMI_BTV_editor"],
-        };
+        internal static ApplicationOptions Options { get; } = OperatingSystem.IsWindows()
+            ? new()
+            {
+                Id = "com.sourcegit-scm.SourceGit",
+                Name = "SourceGit",
+                // On Windows, upstream's menu is a button before the tabs (Launcher.axaml),
+                // not a bar: WinUI's place for it, which it takes before it starts.
+                Extensions = ["MIMI_ROP_extras", "MIMI_BTV_editor", "MIMI_ROP_winui_native"],
+                Created = instance => MitsuamiException.ThrowIfFailed(
+                    Mimi.mimiSetMenuBarPlaceROP(instance, MimiMenuBarPlaceROP.MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP),
+                    nameof(Mimi.mimiSetMenuBarPlaceROP)),
+            }
+            : new()
+            {
+                Id = "com.sourcegit-scm.SourceGit",
+                Name = "SourceGit",
+                Extensions = ["MIMI_ROP_extras", "MIMI_BTV_editor"],
+            };
 
         private static string s_startupRepo;
 

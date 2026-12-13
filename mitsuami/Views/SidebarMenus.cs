@@ -166,7 +166,7 @@ namespace SourceGit.Views
             }
             menu.Add(Popup(repo, App.Text("Archive"), () => new ViewModels.Archive(repo, branch)));
             menu.Add(new MenuSeparator());
-            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(branch.Name)));
+            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => App.CopyText(branch.Name)));
             return menu;
         }
 
@@ -205,7 +205,7 @@ namespace SourceGit.Views
             menu.Add(Popup(repo, App.Text("Archive"), () => new ViewModels.Archive(repo, branch)));
             menu.Add(new MenuSeparator());
             CustomActions(menu, repo, Models.CustomActionScope.Branch, "BranchCM.CustomAction", branch);
-            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(name)));
+            menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => App.CopyText(name)));
             return menu;
         }
 
@@ -233,7 +233,7 @@ namespace SourceGit.Views
             menu.Add(Popup(repo, App.Text("RemoteCM.Delete"), () => new ViewModels.DeleteRemote(repo, remote)));
             menu.Add(new MenuSeparator());
             CustomActions(menu, repo, Models.CustomActionScope.Remote, "RemoteCM.CustomAction", remote);
-            menu.Add(new MenuItem(App.Text("RemoteCM.CopyURL"), () => Clipboard.SetText(remote.URL)));
+            menu.Add(new MenuItem(App.Text("RemoteCM.CopyURL"), () => App.CopyText(remote.URL)));
             return menu;
         }
 
@@ -276,11 +276,11 @@ namespace SourceGit.Views
 
             var copy = new List<MenuEntry>
             {
-                new MenuItem(App.Text("TagCM.Copy.Name"), () => Clipboard.SetText(tag.Name)),
-                new MenuItem(App.Text("TagCM.Copy.Message"), () => Clipboard.SetText(tag.Message)) { IsEnabled = !string.IsNullOrEmpty(tag.Message) },
+                new MenuItem(App.Text("TagCM.Copy.Name"), () => App.CopyText(tag.Name)),
+                new MenuItem(App.Text("TagCM.Copy.Message"), () => App.CopyText(tag.Message)) { IsEnabled = !string.IsNullOrEmpty(tag.Message) },
             };
             if (tag.Creator is { Email: { Length: > 0 } })
-                copy.Add(new MenuItem(App.Text("TagCM.Copy.Tagger"), () => Clipboard.SetText(tag.Creator.ToString())));
+                copy.Add(new MenuItem(App.Text("TagCM.Copy.Tagger"), () => App.CopyText(tag.Creator.ToString())));
             menu.Add(new Submenu(App.Text("Copy"), copy));
             return menu;
         }
@@ -303,10 +303,10 @@ namespace SourceGit.Views
                 new MenuSeparator(),
                 new Submenu(App.Text("Copy"),
                 [
-                    new MenuItem(App.Text("CommitDetail.Info.SHA"), () => Clipboard.SetText(submodule.SHA)),
-                    new MenuItem(App.Text("Submodule.CopyBranch"), () => Clipboard.SetText(submodule.Branch)),
-                    new MenuItem(App.Text("Submodule.CopyPath"), () => Clipboard.SetText(submodule.Path)),
-                    new MenuItem(App.Text("Submodule.URL"), () => Clipboard.SetText(submodule.URL)),
+                    new MenuItem(App.Text("CommitDetail.Info.SHA"), () => App.CopyText(submodule.SHA)),
+                    new MenuItem(App.Text("Submodule.CopyBranch"), () => App.CopyText(submodule.Branch)),
+                    new MenuItem(App.Text("Submodule.CopyPath"), () => App.CopyText(submodule.Path)),
+                    new MenuItem(App.Text("Submodule.URL"), () => App.CopyText(submodule.URL)),
                 ]),
             ];
         }
@@ -320,7 +320,7 @@ namespace SourceGit.Views
                 : new MenuItem(App.Text("Worktree.Lock"), async () => await repo.LockWorktreeAsync(worktree)) { IsEnabled = !worktree.IsMain },
             Popup(repo, App.Text("Worktree.Remove"), () => new ViewModels.RemoveWorktree(repo, worktree), !worktree.IsCurrent && !worktree.IsMain),
             new MenuSeparator(),
-            new MenuItem(App.Text("Worktree.CopyPath"), () => Clipboard.SetText(worktree.FullPath)),
+            new MenuItem(App.Text("Worktree.CopyPath"), () => App.CopyText(worktree.FullPath)),
         ];
 
         /// <summary>Rebasing the current branch onto another by hand: the

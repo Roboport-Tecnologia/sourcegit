@@ -125,9 +125,9 @@ namespace SourceGit.Views
                 }
 
                 SidebarMenus.CustomActions(menu, repo, Models.CustomActionScope.File, "FileCM.CustomAction", new Models.CustomActionTargetFile(change.Path, null));
-                menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(selection.IsSingleFolder ? selection.SingleFolderPath : change.Path)));
+                menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(selection.IsSingleFolder ? selection.SingleFolderPath : change.Path)));
                 menu.Add(new MenuItem(App.Text("CopyFullPath"), () =>
-                    Clipboard.SetText(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path)));
+                    App.CopyText(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path)));
                 return menu;
             }
 
@@ -228,9 +228,9 @@ namespace SourceGit.Views
                 }
 
                 SidebarMenus.CustomActions(menu, repo, Models.CustomActionScope.File, "FileCM.CustomAction", new Models.CustomActionTargetFile(change.Path, null));
-                menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(selection.IsSingleFolder ? selection.SingleFolderPath : change.Path)));
+                menu.Add(new MenuItem(App.Text("CopyPath"), () => App.CopyText(selection.IsSingleFolder ? selection.SingleFolderPath : change.Path)));
                 menu.Add(new MenuItem(App.Text("CopyFullPath"), () =>
-                    Clipboard.SetText(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path)));
+                    App.CopyText(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path)));
                 return menu;
             }
 
@@ -280,7 +280,7 @@ namespace SourceGit.Views
                     builder.AppendLine(Shown(c.Path));
             }
             if (builder.Length > 0)
-                Clipboard.SetText(builder.ToString());
+                App.CopyText(builder.ToString());
         }
 
         /// <summary>Upstream's ⌘O: the file in the system's default
@@ -373,8 +373,8 @@ namespace SourceGit.Views
 
         private static IEnumerable<MenuEntry> CopyFolder(ViewModels.Repository repo, string folder)
         {
-            yield return new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(folder));
-            yield return new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(Native.OS.GetAbsPath(repo.FullPath, folder)));
+            yield return new MenuItem(App.Text("CopyPath"), () => App.CopyText(folder));
+            yield return new MenuItem(App.Text("CopyFullPath"), () => App.CopyText(Native.OS.GetAbsPath(repo.FullPath, folder)));
         }
     }
 }

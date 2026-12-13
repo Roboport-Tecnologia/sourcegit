@@ -288,7 +288,7 @@ namespace SourceGit.Views
                 }
                 path.Add(row);
             }
-            var groups = new TreeView<ViewModels.RepositoryNode>(GroupRow, node => children.GetValueOrDefault(node))
+            var groups = new TreeView<ViewModels.RepositoryNode>(GroupRow, node => children.GetValueOrDefault(node), flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 30)
             {
                 ItemComparer = KeyComparer.By((ViewModels.RepositoryNode node) => node.Id),
                 SelectionMode = SelectionMode.Single,

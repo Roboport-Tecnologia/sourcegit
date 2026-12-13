@@ -40,7 +40,7 @@ namespace SourceGit.Views
         public ChangeCollection(bool unstaged)
         {
             _unstaged = unstaged;
-            _list = new TreeView<Item>(Row, Children) { SelectionMode = SelectionMode.Multiple };
+            _list = new TreeView<Item>(Row, Children, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 24) { SelectionMode = SelectionMode.Multiple };
             // The user opened or closed a folder with the platform's
             // disclosure or keys.
             _list.ExpandedChanged += (item, open) =>

@@ -113,7 +113,7 @@ namespace SourceGit.Views
         private static ListView<ViewModels.InteractiveRebaseItem> Commits(Window sheet, ViewModels.InteractiveRebase vm)
         {
             ListView<ViewModels.InteractiveRebaseItem> list = null;
-            list = new ListView<ViewModels.InteractiveRebaseItem>(item => Row(sheet, vm, list, item), RowMoveFlags.BetweenRows)
+            list = new ListView<ViewModels.InteractiveRebaseItem>(item => Row(sheet, vm, list, item), RowMoveFlags.BetweenRows, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
             {
                 ItemComparer = KeyComparer.By((ViewModels.InteractiveRebaseItem item) => item.Commit.SHA),
                 SelectionMode = SelectionMode.Multiple,

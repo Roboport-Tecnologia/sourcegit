@@ -74,7 +74,7 @@ namespace SourceGit.Views
             left.Width = 200;
             left.Shrink = 0;
             // Rows are kept per workspace object, as before.
-            var list = new ListView<ViewModels.Workspace>(Row)
+            var list = new ListView<ViewModels.Workspace>(Row, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 26)
             {
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,

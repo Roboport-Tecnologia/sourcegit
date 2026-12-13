@@ -98,8 +98,8 @@ namespace SourceGit.Views
         /// <summary>The app's menus on macOS, as upstream's (its
         /// <c>NativeMenu</c>); elsewhere the launcher's own menu bar, which
         /// no other window has, as upstream's menu. Upstream's is a button
-        /// before the tabs on Windows; mitsuami has no setting for that
-        /// now, so Windows shows the window's menu bar too.</summary>
+        /// before the tabs on Windows, where WinUI puts this one
+        /// (<c>Program.Options</c>).</summary>
         private static void Set()
         {
             var menus = Sections().Select(s => (MenuEntry)new Submenu(s.Title, s.Commands.Select(Entry).ToList())).ToList();
@@ -341,7 +341,7 @@ namespace SourceGit.Views
                 subject.MinWidth = 0;
                 row.Add(subject);
                 return row;
-            })
+            }, flags: RowsCreateFlags.NoRowAnimations, estimatedRowHeight: 28)
             {
                 SelectionMode = SelectionMode.Single,
                 ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),

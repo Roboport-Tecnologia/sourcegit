@@ -447,7 +447,7 @@ namespace SourceGit.Views
                 menu.Add(new Submenu($"{message.Substring(elem.Start, elem.Length)}  →  {link}",
                 [
                     new MenuItem(App.Text("IssueLinkCM.OpenInBrowser"), () => Native.OS.OpenBrowser(link)),
-                    new MenuItem(App.Text("IssueLinkCM.CopyLink"), () => Clipboard.SetText(link)),
+                    new MenuItem(App.Text("IssueLinkCM.CopyLink"), () => App.CopyText(link)),
                 ]));
             }
             if (menu.Count == 0)

@@ -103,6 +103,21 @@ namespace SourceGit
             return chosen >= 0 && chosen < results.Count ? results[chosen] : Models.ConfirmEmptyCommitResult.Cancel;
         }
 
+        /// <summary>Puts text on the clipboard, as the views' Copy items do. The platform
+        /// says whether it got there; a copy that failed is told, with its reason, on the
+        /// main window, as a failed command is.</summary>
+        public static async void CopyText(string text)
+        {
+            try
+            {
+                await Clipboard.SetTextAsync(text ?? "");
+            }
+            catch (IOException e)
+            {
+                await s_mainWindow.AlertAsync(e.Message, null, AlertStyle.Warning);
+            }
+        }
+
         /// <summary>mitsuami's run loop ends with its last window; until the
         /// C ABI can end it sooner, the process exits.</summary>
         public static void Quit(int exitCode) => Environment.Exit(exitCode);
