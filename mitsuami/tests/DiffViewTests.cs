@@ -25,6 +25,7 @@ namespace SourceGit.Tests
             ("diff view: unstages what's staged", UnstageStaged),
             ("diff view: the toolbar goes through the changes", ToolbarGoes),
             ("diff view: a pane keeps its editor from file to file", PaneKeepsItsEditor),
+            ("diff view: the editor keeps no idle command row", NoCommandRow),
         ];
 
         private sealed partial class Shown : ObservableObject
@@ -225,6 +226,14 @@ namespace SourceGit.Tests
             await Check.Until("the last change", () => page.Last("change_position")["at"].GetValue<int>() == 2);
             Host.Press(page.Window, App.Text("Diff.First"));
             await Check.Until("the first change", () => page.Last("change_position")["at"].GetValue<int>() == 1);
+        }
+
+        private static async Task NoCommandRow()
+        {
+            using var page = new Page(r => r.ChangeTwoPlaces());
+            await page.ShowLocal(TestRepo.File1, true);
+            var height = await page.Code.View.Editor.ExecuteLuaAsync("return btv.o.cmdheight");
+            Check.Equal("0", height, "the editor's cmdheight");
         }
 
         private static async Task PaneKeepsItsEditor()

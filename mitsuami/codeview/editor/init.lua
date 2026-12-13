@@ -7,6 +7,9 @@
 --   :lua require("sourcegit-settings").apply({ mode = "helix", tab_width = 2 })
 -- The preferences' default, where the editor's own is on.
 btv.o.relativenumber = false
+-- No idle command row: the panes take it, and it comes back over them for a `:` command, a
+-- prompt (go to line) or a message.
+btv.o.cmdheight = 0
 local diff = require("sourcegit-diff")
 local file = require("sourcegit-file")
 local blame = require("sourcegit-blame")
