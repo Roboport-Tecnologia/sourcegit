@@ -211,7 +211,7 @@ public static unsafe partial class MimiBtvEditor
     public const MimiEditorCreateFlagsBTV MIMI_EDITOR_CREATE_USER_SHADA_BIT_BTV =
         MimiEditorCreateFlagsBTV.MIMI_EDITOR_CREATE_USER_SHADA_BIT_BTV;
 
-    private static delegate* unmanaged<
+    private static delegate* unmanaged[Cdecl]<
         MimiInstance,
         MimiEditorCreateInfoBTV*,
         MimiNode*,
@@ -229,12 +229,15 @@ public static unsafe partial class MimiBtvEditor
         MimiInstance instance,
         MimiEditorCreateInfoBTV* createInfo,
         MimiNode* editor
-    ) =>
-        _mimiCreateEditorBTV is null
+    )
+    {
+        var function = _mimiCreateEditorBTV;
+        return function is null
             ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiCreateEditorBTV(instance, createInfo, editor);
+            : function(instance, createInfo, editor);
+    }
 
-    private static delegate* unmanaged<MimiNode, byte*, MimiResult> _mimiRunEditorCommandBTV;
+    private static delegate* unmanaged[Cdecl]<MimiNode, byte*, MimiResult> _mimiRunEditorCommandBTV;
 
     /// <summary>
     /// Runs an ex command in the editor, whatever mode it's in: <c>normal! gg</c>, <c>wq</c>, a user command its config defines. As typed after <c>:</c>, without the colon. A command the editor refuses (<c>E492</c>, <c>E5800</c>) is reported in the editor, not here: this says the editor has it.
@@ -244,12 +247,15 @@ public static unsafe partial class MimiBtvEditor
     /// Fails with <c>MIMI_ERROR_VALIDATION_FAILURE</c>, <c>MIMI_ERROR_HANDLE_INVALID</c>, <c>MIMI_ERROR_WRONG_THREAD</c>, <c>MIMI_ERROR_CALL_ORDER_INVALID</c>, <c>MIMI_ERROR_RUNTIME_FAILURE</c>, <c>MIMI_ERROR_EDITOR_EXITED_BTV</c>, <c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c>.
     /// </summary>
     /// <remarks><c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c> until <see cref="LoadInstanceFunctions"/> finds it.</remarks>
-    public static MimiResult mimiRunEditorCommandBTV(MimiNode editor, byte* command) =>
-        _mimiRunEditorCommandBTV is null
+    public static MimiResult mimiRunEditorCommandBTV(MimiNode editor, byte* command)
+    {
+        var function = _mimiRunEditorCommandBTV;
+        return function is null
             ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiRunEditorCommandBTV(editor, command);
+            : function(editor, command);
+    }
 
-    private static delegate* unmanaged<MimiNode, byte*, MimiResult> _mimiOpenEditorFileBTV;
+    private static delegate* unmanaged[Cdecl]<MimiNode, byte*, MimiResult> _mimiOpenEditorFileBTV;
 
     /// <summary>
     /// Opens <c>path</c> in the editor, as <c>:edit</c> does (the path is one file name, whatever characters it has). The editor names files by UTF-8 text: a path that isn't is refused (<c>VALIDATION_FAILURE</c>).
@@ -259,12 +265,15 @@ public static unsafe partial class MimiBtvEditor
     /// Fails with <c>MIMI_ERROR_VALIDATION_FAILURE</c>, <c>MIMI_ERROR_HANDLE_INVALID</c>, <c>MIMI_ERROR_WRONG_THREAD</c>, <c>MIMI_ERROR_CALL_ORDER_INVALID</c>, <c>MIMI_ERROR_RUNTIME_FAILURE</c>, <c>MIMI_ERROR_EDITOR_EXITED_BTV</c>, <c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c>.
     /// </summary>
     /// <remarks><c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c> until <see cref="LoadInstanceFunctions"/> finds it.</remarks>
-    public static MimiResult mimiOpenEditorFileBTV(MimiNode editor, byte* path) =>
-        _mimiOpenEditorFileBTV is null
+    public static MimiResult mimiOpenEditorFileBTV(MimiNode editor, byte* path)
+    {
+        var function = _mimiOpenEditorFileBTV;
+        return function is null
             ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiOpenEditorFileBTV(editor, path);
+            : function(editor, path);
+    }
 
-    private static delegate* unmanaged<MimiNode, MimiResult> _mimiRequestEditorQuitBTV;
+    private static delegate* unmanaged[Cdecl]<MimiNode, MimiResult> _mimiRequestEditorQuitBTV;
 
     /// <summary>
     /// Asks the editor to quit, as a window's close button does: <c>:qa</c>, which refuses with <c>E37</c> while a buffer is unsaved, leaving the editor up. If it quits, <c>MIMI_TYPE_EVENT_DATA_EDITOR_EXITED_BTV</c> follows.
@@ -272,12 +281,13 @@ public static unsafe partial class MimiBtvEditor
     /// Fails with <c>MIMI_ERROR_VALIDATION_FAILURE</c>, <c>MIMI_ERROR_HANDLE_INVALID</c>, <c>MIMI_ERROR_WRONG_THREAD</c>, <c>MIMI_ERROR_CALL_ORDER_INVALID</c>, <c>MIMI_ERROR_RUNTIME_FAILURE</c>, <c>MIMI_ERROR_EDITOR_EXITED_BTV</c>, <c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c>.
     /// </summary>
     /// <remarks><c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c> until <see cref="LoadInstanceFunctions"/> finds it.</remarks>
-    public static MimiResult mimiRequestEditorQuitBTV(MimiNode editor) =>
-        _mimiRequestEditorQuitBTV is null
-            ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiRequestEditorQuitBTV(editor);
+    public static MimiResult mimiRequestEditorQuitBTV(MimiNode editor)
+    {
+        var function = _mimiRequestEditorQuitBTV;
+        return function is null ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED : function(editor);
+    }
 
-    private static delegate* unmanaged<MimiNode, MimiResult> _mimiQuitEditorBTV;
+    private static delegate* unmanaged[Cdecl]<MimiNode, MimiResult> _mimiQuitEditorBTV;
 
     /// <summary>
     /// Quits the editor now, unsaved changes dropped (<c>:qall!</c>): its exit sequence runs, so its config and plugins save their state, and its shada is written. For an app that is ending. <c>MIMI_TYPE_EVENT_DATA_EDITOR_EXITED_BTV</c> follows.
@@ -285,12 +295,13 @@ public static unsafe partial class MimiBtvEditor
     /// Fails with <c>MIMI_ERROR_VALIDATION_FAILURE</c>, <c>MIMI_ERROR_HANDLE_INVALID</c>, <c>MIMI_ERROR_WRONG_THREAD</c>, <c>MIMI_ERROR_CALL_ORDER_INVALID</c>, <c>MIMI_ERROR_RUNTIME_FAILURE</c>, <c>MIMI_ERROR_EDITOR_EXITED_BTV</c>, <c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c>.
     /// </summary>
     /// <remarks><c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c> until <see cref="LoadInstanceFunctions"/> finds it.</remarks>
-    public static MimiResult mimiQuitEditorBTV(MimiNode editor) =>
-        _mimiQuitEditorBTV is null
-            ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiQuitEditorBTV(editor);
+    public static MimiResult mimiQuitEditorBTV(MimiNode editor)
+    {
+        var function = _mimiQuitEditorBTV;
+        return function is null ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED : function(editor);
+    }
 
-    private static delegate* unmanaged<
+    private static delegate* unmanaged[Cdecl]<
         MimiNode,
         byte*,
         byte*,
@@ -314,22 +325,25 @@ public static unsafe partial class MimiBtvEditor
         byte* argsJson,
         void* userData,
         MimiRequest* request
-    ) =>
-        _mimiExecuteEditorLuaBTV is null
+    )
+    {
+        var function = _mimiExecuteEditorLuaBTV;
+        return function is null
             ? MimiResult.MIMI_ERROR_FUNCTION_UNSUPPORTED
-            : _mimiExecuteEditorLuaBTV(editor, code, argsJson, userData, request);
+            : function(editor, code, argsJson, userData, request);
+    }
 
     /// <summary>Takes its functions from the instance: found if the instance enabled it,
     /// and <c>MIMI_ERROR_FUNCTION_UNSUPPORTED</c> otherwise.</summary>
     public static void LoadInstanceFunctions(MimiInstance instance)
     {
-        delegate* unmanaged<void> function;
+        delegate* unmanaged[Cdecl]<void> function;
         fixed (byte* name = "mimiCreateEditorBTV"u8)
             _mimiCreateEditorBTV =
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<
+                    ? (delegate* unmanaged[Cdecl]<
                         MimiInstance,
                         MimiEditorCreateInfoBTV*,
                         MimiNode*,
@@ -340,35 +354,35 @@ public static unsafe partial class MimiBtvEditor
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<MimiNode, byte*, MimiResult>)function
+                    ? (delegate* unmanaged[Cdecl]<MimiNode, byte*, MimiResult>)function
                     : null;
         fixed (byte* name = "mimiOpenEditorFileBTV"u8)
             _mimiOpenEditorFileBTV =
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<MimiNode, byte*, MimiResult>)function
+                    ? (delegate* unmanaged[Cdecl]<MimiNode, byte*, MimiResult>)function
                     : null;
         fixed (byte* name = "mimiRequestEditorQuitBTV"u8)
             _mimiRequestEditorQuitBTV =
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<MimiNode, MimiResult>)function
+                    ? (delegate* unmanaged[Cdecl]<MimiNode, MimiResult>)function
                     : null;
         fixed (byte* name = "mimiQuitEditorBTV"u8)
             _mimiQuitEditorBTV =
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<MimiNode, MimiResult>)function
+                    ? (delegate* unmanaged[Cdecl]<MimiNode, MimiResult>)function
                     : null;
         fixed (byte* name = "mimiExecuteEditorLuaBTV"u8)
             _mimiExecuteEditorLuaBTV =
                 !instance.IsNull
                 && Mimi.mimiGetInstanceProcAddr(instance, name, &function)
                     == MimiResult.MIMI_SUCCESS
-                    ? (delegate* unmanaged<
+                    ? (delegate* unmanaged[Cdecl]<
                         MimiNode,
                         byte*,
                         byte*,
