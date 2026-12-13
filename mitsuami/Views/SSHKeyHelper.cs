@@ -50,6 +50,7 @@ namespace SourceGit.Views
             })
             {
                 SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((Models.SSHKeyPair k) => k.PrivateKeyPath),
                 ListStyle = ListStyle.Framed,
                 Items = vm.Keys,
             };

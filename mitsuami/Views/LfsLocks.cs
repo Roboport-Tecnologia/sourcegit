@@ -31,6 +31,7 @@ namespace SourceGit.Views
             area.MinHeight = 0;
             var list = new ListView<Models.LFSLock>(l => Row(vm, l))
             {
+                ItemComparer = KeyComparer.By((Models.LFSLock l) => l.ID),
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,
             };

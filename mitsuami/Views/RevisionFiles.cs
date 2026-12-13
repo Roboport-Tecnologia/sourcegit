@@ -35,6 +35,7 @@ namespace SourceGit.Views
             _vm = vm;
             _list = new TreeView<ViewModels.RevisionFileTreeNode>(Row, n => n.IsFolder ? n.Children : null)
             {
+                ItemComparer = KeyComparer.By((ViewModels.RevisionFileTreeNode n) => n.Backend.Path),
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,
             };

@@ -528,6 +528,12 @@ namespace SourceGit.Views
             })
             {
                 SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((object t) => t switch
+                {
+                    Models.Commit c => c.SHA,
+                    Models.Tag tag => "refs/tags/" + tag.Name,
+                    _ => ((Models.Branch)t).FullName,
+                }),
                 ListStyle = ListStyle.Framed,
                 Items = targets,
             };

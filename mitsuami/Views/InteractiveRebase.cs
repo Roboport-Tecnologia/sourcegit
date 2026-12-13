@@ -115,6 +115,7 @@ namespace SourceGit.Views
             ListView<ViewModels.InteractiveRebaseItem> list = null;
             list = new ListView<ViewModels.InteractiveRebaseItem>(item => Row(sheet, vm, list, item), RowMoveFlags.BetweenRows)
             {
+                ItemComparer = KeyComparer.By((ViewModels.InteractiveRebaseItem item) => item.Commit.SHA),
                 SelectionMode = SelectionMode.Multiple,
                 ListStyle = ListStyle.Framed,
                 Items = vm.Items,

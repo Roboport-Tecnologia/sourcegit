@@ -28,6 +28,7 @@ namespace SourceGit.Views
             // rows are made again.
             View = new TreeView<ViewModels.BranchTreeNode>(Row, node => node.IsBranch ? null : node.Children)
             {
+                ItemComparer = KeyComparer.By((ViewModels.BranchTreeNode node) => node.Path),
                 SelectionMode = SelectionMode.Multiple,
             };
             // The user opened or closed a folder: the repository remembers

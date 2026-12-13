@@ -128,6 +128,7 @@ namespace SourceGit.Views
                 page.Add(heading);
                 var list = new ListView<Models.Commit>(Row)
                 {
+                    ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
                     SelectionMode = SelectionMode.Multiple,
                     ListStyle = ListStyle.Framed,
                 };

@@ -344,6 +344,7 @@ namespace SourceGit.Views
             })
             {
                 SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
                 ListStyle = ListStyle.Framed,
                 Items = commits,
             };

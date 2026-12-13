@@ -112,7 +112,11 @@ namespace SourceGit.Views
         /// </summary>
         private static ListView<Models.Stash> StashList(ViewModels.Repository repo, ViewModels.StashesPage vm)
         {
-            var list = new ListView<Models.Stash>(s => Row(repo, vm, s)) { SelectionMode = SelectionMode.Single };
+            var list = new ListView<Models.Stash>(s => Row(repo, vm, s))
+            {
+                SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((Models.Stash s) => s.SHA),
+            };
             Bind.OneWay(vm, nameof(vm.VisibleStashes), () => vm.VisibleStashes, s => list.Items = s ?? [], owner: list);
             Bind.OneWay(vm, nameof(vm.SelectedStash), () => vm.SelectedStash, s =>
             {

@@ -290,6 +290,7 @@ namespace SourceGit.Views
             }
             var groups = new TreeView<ViewModels.RepositoryNode>(GroupRow, node => children.GetValueOrDefault(node))
             {
+                ItemComparer = KeyComparer.By((ViewModels.RepositoryNode node) => node.Id),
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,
                 Roots = vm.Rows.Where(r => r.Depth == 0).ToList(),

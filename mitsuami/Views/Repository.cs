@@ -387,7 +387,7 @@ namespace SourceGit.Views
             // visible tags (the filter applied), as a list or the platform's
             // tree, whose folders upstream remembers open.
             ItemTree tags = null;
-            tags = new ItemTree(item => TagRow(vm, item, () => TagsMenu(vm, tags.View, item)),
+            tags = new ItemTree(TagKey, item => TagRow(vm, item, () => TagsMenu(vm, tags.View, item)),
                 item => item is ViewModels.TagTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null);
             tags.View.SelectionMode = SelectionMode.Multiple;
             Bind.OneWay(vm, nameof(vm.VisibleTags), () => vm.VisibleTags, visible =>
@@ -437,7 +437,7 @@ namespace SourceGit.Views
                     HeaderButton("Tag.Add", "Repository.Tags.Add", vm.CreateNewTag)]);
 
             // Upstream's visible submodules, as a list or a tree.
-            var submodules = new ItemTree(item => SubmoduleRow(vm, item),
+            var submodules = new ItemTree(SubmoduleKey, item => SubmoduleRow(vm, item),
                 item => item is ViewModels.SubmoduleTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null);
             submodules.View.SelectionMode = SelectionMode.Single;
             Bind.OneWay(vm, nameof(vm.VisibleSubmodules), () => vm.VisibleSubmodules, visible =>
@@ -477,7 +477,11 @@ namespace SourceGit.Views
                 [HeaderButton("Loading", "Repository.Submodules.Update", vm.UpdateSubmodules)]);
 
             // A refresh brings new worktrees: their rows are made again.
-            var worktrees = new ListView<ViewModels.Worktree>(w => WorktreeRow(vm, w)) { SelectionMode = SelectionMode.Single };
+            var worktrees = new ListView<ViewModels.Worktree>(w => WorktreeRow(vm, w))
+            {
+                SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((ViewModels.Worktree w) => w.FullPath),
+            };
             Action worktreesChanged = null;
             Bind.OneWay(vm, nameof(vm.Worktrees), () => (IReadOnlyList<ViewModels.Worktree>)vm.Worktrees ?? [], visible =>
             {
@@ -672,18 +676,34 @@ namespace SourceGit.Views
             return toggle;
         }
 
+        private static string TagKey(object item) => item switch
+        {
+            ViewModels.TagTreeNode { IsFolder: true } n => $"folder {n.FullPath}",
+            _ when TagOf(item) is { } tag => $"tag {tag.Name}",
+            _ => item.GetHashCode().ToString(),
+        };
+
+        private static string SubmoduleKey(object item) => item switch
+        {
+            ViewModels.SubmoduleTreeNode n => $"{(n.IsFolder ? "folder" : "module")} {n.FullPath}",
+            Models.Submodule m => $"module {m.Path}",
+            _ => item.GetHashCode().ToString(),
+        };
+
         /// <summary>
         /// A sidebar group's tree (the tags, the submodules): upstream's
         /// nodes in the platform's tree, the folders open as upstream has
         /// them. The tree doesn't count its rows: this does, from the nodes
         /// and the open folders, for the sidebar to size the group.
         /// </summary>
-        private sealed class ItemTree(Func<object, Node> row, Func<object, IEnumerable<object>> children)
+        private sealed class ItemTree(Func<object, string> key, Func<object, Node> row, Func<object, IEnumerable<object>> children)
         {
             private Func<List<object>> _open = () => [];
             private Func<int> _count = () => 0;
 
-            public TreeView<object> View { get; } = new(row, children);
+            // Kept by upstream's name or path, as a refresh makes new nodes: a
+            // row and its selection stay with them.
+            public TreeView<object> View { get; } = new(row, children) { ItemComparer = KeyComparer.By(key) };
 
             /// <summary>The rows showing: the top nodes, and the children of
             /// each open folder.</summary>

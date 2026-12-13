@@ -36,6 +36,7 @@ namespace SourceGit.Views
                 c => Row(c.Author, c.SHA, c.AuthorTime, c.Subject, () => vm.NavigateToCommit(c), () => vm.GetCommitFullMessage(c)))
             {
                 SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
                 ListStyle = ListStyle.Framed,
             };
             Bind.OneWay(vm, nameof(vm.Commits), () => vm.Commits, c => list.Items = c ?? [], owner: list);
@@ -66,6 +67,7 @@ namespace SourceGit.Views
                 v => Row(v.Author, v.SHA, v.AuthorTime, v.Subject, () => vm.NavigateToCommit(v), () => vm.GetCommitFullMessage(v)))
             {
                 SelectionMode = SelectionMode.Multiple,
+                ItemComparer = KeyComparer.By((Models.FileVersion v) => v.SHA),
                 ListStyle = ListStyle.Framed,
             };
             Bind.OneWay(vm, nameof(vm.Revisions), () => vm.Revisions, r => list.Items = r ?? [], owner: list);

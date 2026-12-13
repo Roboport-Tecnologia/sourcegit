@@ -118,7 +118,11 @@ namespace SourceGit.Views
             area.MinHeight = 0;
             // Each search brings new commits: their rows are made again, as the
             // old key (the SHA) would have too.
-            var results = new ListView<Models.Commit>(Row) { SelectionMode = SelectionMode.Single };
+            var results = new ListView<Models.Commit>(Row)
+            {
+                SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((Models.Commit c) => c.SHA),
+            };
             results.Grow = 1;
             results.MinHeight = 0;
             results.SelectionChanged += selected => ctx.Selected = selected is [var commit] ? commit : null;

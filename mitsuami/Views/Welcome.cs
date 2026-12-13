@@ -56,6 +56,7 @@ namespace SourceGit.Views
                 RowMoveFlags.OntoRows | RowMoveFlags.BetweenRows)
             {
                 SelectionMode = SelectionMode.Single,
+                ItemComparer = KeyComparer.By((ViewModels.RepositoryNode node) => node.Id),
             };
             list.Grow = 1;
             void Show()

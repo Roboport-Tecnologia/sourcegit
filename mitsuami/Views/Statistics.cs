@@ -109,6 +109,7 @@ namespace SourceGit.Views
             left.Shrink = 0;
             var authors = new ListView<Models.StatisticsAuthor>(AuthorRow)
             {
+                ItemComparer = KeyComparer.By((Models.StatisticsAuthor a) => a.User.ToString()),
                 SelectionMode = SelectionMode.Single,
                 ListStyle = ListStyle.Framed,
                 Items = report.Authors,
