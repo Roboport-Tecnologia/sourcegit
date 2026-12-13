@@ -21,6 +21,9 @@ features are Lua plugins here, so they live and change with the port.
   takes.
 - `fixtures/` has what the app sends, for the specs and the command below.
 
+`init.lua` sets `cmdheight` to 0: the panes take the command line's idle row, and bemtvi draws
+the line over them for a `:` command, a prompt (go to line) or a message.
+
 ## One editor per pane
 
 A pane (`CodePane`) keeps its editor from one file to the next, and hides it for what isn't
@@ -90,7 +93,7 @@ Upstream floats buttons over the chunk under the pointer. Nothing native may dra
 editor, so the choices are native buttons above it, which act on the conflict the cursor is in
 (`conflict_at`), the right-click menu, and keys: `gm` mine, `gt` theirs, `gb` and `gB` both,
 `gu` undo, `]c` and `[c` to move. The result isn't edited by hand, as upstream's isn't.
-Closing the window asks first once something's been chosen (`Window.CanClose`).
+Closing the window asks first once something's been chosen (its `Closing` event).
 
 Mine's lines are signed `-` on a faint red and theirs `+` on a faint green. In the conflict the
 cursor is in those are stronger, and its markers and empty rows have a very subtle grey: a click on
@@ -105,8 +108,9 @@ grammar's recovery.
 ## The commit message
 
 `sourcegit-message` edits a commit message, in the local changes' box and the interactive
-rebase's sheet (`MessageEditor`). This editor is `single_file`, on an empty `COMMIT_EDITMSG`
-in a temporary directory of its own, as an editor that edits needs a file. The app owns the
+rebase's sheet (`MessageEditor`). This editor is locked to one file (the views-only preset
+given a `file`), an empty `COMMIT_EDITMSG` in a temporary directory of its own, as an editor
+that edits needs a file. The app owns the
 text: what's typed goes to it with each key, and its changes (a template, a commit clearing it)
 replace the buffer. Each text the app sends has a revision, and what was typed on an older one
 is dropped. So nothing reads the file, `<C-s>` stays freed, and the buffer is never modified,
@@ -168,8 +172,10 @@ The whole port on this library: `./run-port.sh [repository]`.
 - `../tests/`, the port's C# in the app, on a private Broadway display (GTK's in-memory one),
   with this library, the real editor and real git in temporary repositories, and temporary preferences: what `ApplyChunk` does
   to the index and the file; a change from git through `DiffJson`, the plugin and back to
-  `git apply`; the toolbar; a pane keeping its editor; the blame window. An argument to it runs
-  the tests with that in their name.
+  `git apply`; the toolbar; a pane keeping its editor; the blame window; the merge editor; the
+  commit message. They press the app's buttons and close its windows through mitsuami's
+  testing extension (`MIMI_ROP_testing`), as assistive technology and the user would. An
+  argument to it runs the tests with that in their name.
 
 ## Adding a plugin
 
@@ -179,8 +185,9 @@ fixture, and call it with `CodeView.CallPlugin` (`require(module)[function](json
 ## What belongs in bemtvi
 
 What a plugin or the editor's extension would have to work around goes in bemtvi instead
-(the `../../../bemtvi` checkout, on its branch, not `main`), with its tests and docs: `views_only`, `mount{ here }`, `exec_lua_with` and
-building the `Editor` outside a view all came from here.
+(the `../../../bemtvi` checkout, on its branch, not `main`), with its tests and docs: the views-only
+lockdown, `mount{ here }`, Lua calls that answer what a promise settles to, and the editor as an
+extension of mitsuami's C API (`MIMI_BTV_editor`) all came from here.
 
 ## Dependencies
 

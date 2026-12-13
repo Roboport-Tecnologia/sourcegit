@@ -13,7 +13,7 @@ This is the `mitsuami` branch of [Roboport-Tecnologia/sourcegit](https://github.
 The port is a proof of concept. It also serves as the first real app for [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia), mitsuami's C# bindings. Most of the app is left alone:
 
 * **Upstream's code is compiled as is.** `src/Models`, `src/ViewModels`, `src/Commands`, `src/AI` and `src/Native` build unchanged into the port (`mitsuami/SourceGit.Mitsuami.csproj`). Small stand-ins for the Avalonia types they use live in `mitsuami/Shims`. Locales and icons are upstream's, embedded.
-* **Only the views are new.** `mitsuami/Views` replaces the `.axaml` views with mitsuami ones, built on the same view models.
+* **Only the views are new.** `mitsuami/Views` replaces the `.axaml` views with mitsuami ones, built on the same view models, with mitsuamia's classes: one per kind of native control, generated from mitsuami's C API (`mimi*`). A few helpers sit beside them in `mitsuami/`: upstream's icons (`Icons.cs`, read by the port's own SVG path parser, `PathData.cs`, since mitsuami's canvas and icons take moves, lines and curves), bindings that run code when a view model changes (`Bind.cs`), keys on any node that takes them (`KeyBindings.cs`) and the spacing every view shares (`Metrics.cs`).
 * **The code views are an embedded editor.** Diffs, blame, file contents, the merge editor and the commit message box run in [bemtvi](https://github.com/bemtvi/bemtvi), a vim-style editor with modeless, vim and helix modes, through its extension of mitsuami's C API (`MIMI_BTV_editor`). Its features are Lua plugins in `mitsuami/codeview`, which has its own [README](mitsuami/codeview/README.md).
 * **Upstream merges stay easy.** Upstream releases are merged into this branch regularly. Upstream's Avalonia app and workflows are left as they are.
 
@@ -42,6 +42,8 @@ work/
 └── bemtvi/
 ```
 
+It was last checked against mitsuami `c7843f3`, mitsuamia `5c2b994`, mitsuami-extras `feef0e5` and bemtvi `bb85d541`. Those branches move together while mitsuami's C API is a pre-release: the port's library patches bemtvi's and extras' mitsuami to the sibling checkout, so the three have to agree.
+
 The app's native library is its own libmitsuami (`mitsuami/codeview`): mitsuami's C API with the platform's extensions, extras and bemtvi's editor in one library, as an extension has to be in mitsuami's. With the .NET 10 SDK and Rust installed (`rustup` picks the toolchain pinned in `mitsuami/codeview/rust-toolchain.toml`), this builds it and runs the port:
 
 ```sh
@@ -49,7 +51,9 @@ The app's native library is its own libmitsuami (`mitsuami/codeview`): mitsuami'
 .\mitsuami\codeview\run-port.ps1 [repository]    # Windows
 ```
 
-`./mitsuami/codeview/test.sh` runs the port's tests (the Lua plugin specs, and the C# views with the real editor and real git, on a private Broadway display) without opening a window on the desktop.
+`./mitsuami/codeview/test.sh` runs the port's tests without opening a window on the desktop: the code view's Lua plugin specs, then the C# views in the app itself with the real editor and real git, on a private Broadway display (GTK's in-memory one, so Linux with `gtk4-broadwayd`). The C# tests find controls by their accessible names, press them and close windows as the user does, through mitsuami's testing extension (`MIMI_ROP_testing`). An argument runs only the tests with it in their name.
+
+For checking the look without a screen-recording permission, `SOURCEGIT_CAPTURE=<file.png>` makes the app write its main window's content to a PNG once it settles. `App.cs` lists the variables that pick what's shown first: a repository, a tab, a page, commits, a popup or a menu item.
 
 The editor's C# bindings (`mitsuami/Interop/MimiBtvEditor.g.cs`) are generated from bemtvi's registry fragment by mitsuamia's generator, and committed. After the extension changes:
 
@@ -60,11 +64,15 @@ dotnet run --project ../../mitsuamia/gen/Mitsuamia.Generator -- \
     --namespace SourceGit.Interop --out Interop
 ```
 
-`mitsuami/Interop/Editor.cs` puts them on mitsuamia's nodes, events and tasks.
+`mitsuami/Interop/Editor.cs` puts them on mitsuamia's nodes, events and tasks: mitsuamia's generator writes only the raw layer for an extension it doesn't carry, and the app writes the class.
+
+### What's checked where
+
+The port has run on GTK since its move to mitsuami's C API: the repository's history and local changes render, and every test passes there. Its other pages and windows build and run in the tests but haven't been looked at. macOS, Windows and KDE build from the same sources but haven't been run on it yet. Windows' menu bar as a button in the title bar, set through WinUI's extension, is only type-checked. The code view draws through the GPU, which Broadway can't show, so on GTK it has been checked through its plugins and their events rather than by eye.
 
 ## Screenshots
 
-Every capture is the same build of the port. Only the platform differs.
+Every capture is the same build of the port. Only the platform differs. They were taken on 2026-12-10, before the port moved to mitsuami's C API and the new mitsuamia; the views look the same, as their layouts didn't change.
 
 * macOS (AppKit)
 
