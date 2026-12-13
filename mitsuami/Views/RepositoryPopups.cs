@@ -148,7 +148,7 @@ namespace SourceGit.Views
         {
             var row = IconLabel("Branch", branch.Name);
             if (branch.IsTrackStatusVisible)
-                row.Add(new Text(branch.TrackStatusDescription) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                row.Add(new TextBlock(branch.TrackStatusDescription) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             return row;
         }
 
@@ -164,7 +164,7 @@ namespace SourceGit.Views
             var changes = TopField(App.Text("CreateBranch.LocalChanges"),
                 LocalChanges(vm, nameof(vm.DealWithLocalChanges), () => vm.DealWithLocalChanges, v => vm.DealWithLocalChanges = v));
             Bind.OneWay(vm, nameof(vm.CheckoutAfterCreated), () => vm.HasLocalChanges && vm.CheckoutAfterCreated,
-                v => changes.IsVisible = v, owner: changes);
+                v => changes.IsHidden = !v, owner: changes);
             form.Add(changes);
 
             var overwrite = Check(vm, nameof(vm.AllowOverwrite), App.Text("CreateBranch.OverwriteExisting"), () => vm.AllowOverwrite,
@@ -185,26 +185,27 @@ namespace SourceGit.Views
                     App.Text("CreateTag.Name.Placeholder"))));
 
             // Upstream's two radio buttons, annotated or lightweight.
-            var type = new RadioGroup(App.Text("CreateTag.Type"))
+            var type = new RadioGroup
             {
+                Label = App.Text("CreateTag.Type"),
                 Options = [App.Text("CreateTag.Type.Annotated"), App.Text("CreateTag.Type.Lightweight")],
             };
             Bind.OneWay(vm, nameof(vm.Annotated), () => vm.Annotated, a => type.SelectedIndex = a ? 0 : 1, owner: type);
-            type.Changed += i => vm.Annotated = i == 0;
+            type.SelectionChanged += i => vm.Annotated = i == 0;
             form.Add(TopField(App.Text("CreateTag.Type"), type));
 
             // The message and signing are an annotated tag's.
-            var editor = new TextAreaWithPlaceholder(App.Text("CreateTag.Message.Placeholder"));
+            var editor = new Mitsuamia.Extras.TextArea(App.Text("CreateTag.Message.Placeholder"));
             editor.Height = 64;
             var message = editor.Area;
             message.AccessibleName = App.Text("CreateTag.Message");
-            Bind.Value(message, vm, nameof(vm.Message), () => vm.Message, v => vm.Message = v);
+            message.Bind(Mitsuamia.TextArea.TextProperty, vm, () => vm.Message ?? "", v => vm.Message = v);
             var messageRow = TopField(App.Text("CreateTag.Message"), editor);
             var sign = Field("", Check(vm, nameof(vm.SignTag), App.Text("CreateTag.GPGSign"), () => vm.SignTag, v => vm.SignTag = v));
             Bind.OneWay(vm, nameof(vm.Annotated), () => vm.Annotated, a =>
             {
-                messageRow.IsVisible = a;
-                sign.IsVisible = a;
+                messageRow.IsHidden = !a;
+                sign.IsHidden = !a;
             }, owner: form);
             form.Add(messageRow);
             form.Add(sign);
@@ -251,7 +252,7 @@ namespace SourceGit.Views
                 (App.Text("Merge.Into"), IconLabel("Branch", vm.Into)),
                 (App.Text("Merge.Mode"), mode));
             var edit = Field("", Check(vm, nameof(vm.Edit), App.Text("Merge.Edit"), () => vm.Edit, v => vm.Edit = v, "--edit"));
-            Bind.OneWay(vm, nameof(vm.CanEditMessage), () => vm.CanEditMessage, v => edit.IsVisible = v, owner: edit);
+            Bind.OneWay(vm, nameof(vm.CanEditMessage), () => vm.CanEditMessage, v => edit.IsHidden = !v, owner: edit);
             form.Add(edit);
             form.Add(Field("", Testing(vm, nameof(vm.TestingState), () => vm.TestingState switch
             {
@@ -284,13 +285,14 @@ namespace SourceGit.Views
             if (vm.IsMergeCommit)
             {
                 var parents = vm.ParentsForMergeCommit;
-                var mainline = new Select(App.Text("CherryPick.Mainline"))
+                var mainline = new Select
                 {
+                    Label = App.Text("CherryPick.Mainline"),
                     Options = parents.Select(p => $"{ShortSha(p.SHA)}  {p.Subject}").ToArray(),
                     ToolTip = App.Text("CherryPick.Mainline.Tips"),
                 };
                 Bind.OneWay(vm, nameof(vm.MainlineForMergeCommit), () => vm.MainlineForMergeCommit, i => mainline.SelectedIndex = i, owner: mainline);
-                mainline.Changed += i => vm.MainlineForMergeCommit = i;
+                mainline.SelectionChanged += i => vm.MainlineForMergeCommit = i;
                 form.Add(Field(App.Text("CherryPick.Mainline"), mainline));
             }
 
@@ -335,8 +337,9 @@ namespace SourceGit.Views
             var remoteBranch = Choice(App.Text("Push.To"), vm, nameof(vm.RemoteBranches), () => vm.RemoteBranches,
                 nameof(vm.SelectedRemoteBranch), b => b.Name, () => vm.SelectedRemoteBranch, b => vm.SelectedRemoteBranch = b);
             remoteBranch.Grow = 1;
-            var add = new Button(App.Text("PushToNewBranch")) { Icon = Icons.Get("Branch.Add", 14), IconOnly = true, ToolTip = App.Text("PushToNewBranch") };
-            add.Click += () => AskNewBranch(sheet, vm);
+            var add = new Button(App.Text("PushToNewBranch")) { IsIconOnly = true, ToolTip = App.Text("PushToNewBranch") };
+            add.SetIcon(Icons.Get("Branch.Add", 14));
+            add.Clicked += () => AskNewBranch(sheet, vm);
             to.Add(remoteBranch);
             to.Add(add);
 
@@ -348,13 +351,13 @@ namespace SourceGit.Views
                 (App.Text("Push.To"), to));
 
             var tracking = Field("", Check(vm, nameof(vm.Tracking), App.Text("Push.Tracking"), () => vm.Tracking, v => vm.Tracking = v, "-u"));
-            Bind.OneWay(vm, nameof(vm.IsSetTrackOptionVisible), () => vm.IsSetTrackOptionVisible, v => tracking.IsVisible = v, owner: tracking);
+            Bind.OneWay(vm, nameof(vm.IsSetTrackOptionVisible), () => vm.IsSetTrackOptionVisible, v => tracking.IsHidden = !v, owner: tracking);
             form.Add(tracking);
             if (vm.IsCheckSubmodulesVisible)
                 form.Add(Field("", Check(vm, nameof(vm.CheckSubmodules), App.Text("Push.CheckSubmodules"), () => vm.CheckSubmodules,
                     v => vm.CheckSubmodules = v, "--recurse-submodules=check")));
             var tags = Field("", Check(vm, nameof(vm.PushAllTags), App.Text("Push.WithAllTags"), () => vm.PushAllTags, v => vm.PushAllTags = v, "--tags"));
-            Bind.OneWay(vm, nameof(vm.SelectedRemote), () => !string.IsNullOrEmpty(vm.SelectedRemote?.URL), v => tags.IsVisible = v, owner: tags);
+            Bind.OneWay(vm, nameof(vm.SelectedRemote), () => !string.IsNullOrEmpty(vm.SelectedRemote?.URL), v => tags.IsHidden = !v, owner: tags);
             form.Add(tags);
             form.Add(Field("", Check(vm, nameof(vm.NoVerify), App.Text("Push.NoVerify"), () => vm.NoVerify, v => vm.NoVerify = v, "--no-verify")));
             form.Add(Field("", Check(vm, nameof(vm.ForcePush), App.Text("Push.Force"), () => vm.ForcePush, v => vm.ForcePush = v, "--force-with-lease")));
@@ -366,36 +369,37 @@ namespace SourceGit.Views
         private static void AskNewBranch(Window owner, ViewModels.Push push)
         {
             var vm = new ViewModels.PushToNewBranch(push.SelectedRemote.Name);
-            var sheet = new Window(owner, App.Text("PushToNewBranch"), 400);
+            var sheet = new Window(App.Text("PushToNewBranch"), new Size(400, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(owner);
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(App.Text("PushToNewBranch")) { Style = TextStyle.Headline });
-            column.Add(new Text(App.Text("PushToNewBranch.Title")));
+            column.Add(new TextBlock(App.Text("PushToNewBranch")) { TextStyle = TextStyle.Headline });
+            column.Add(new TextBlock(App.Text("PushToNewBranch.Title")));
             // Upstream shows the remote inside the field, before the name.
             var row = new Row { Gap = Metrics.ControlGap, AlignItems = Align.Center };
-            var remote = new Text($"{vm.Remote}/") { Color = Color.SecondaryLabel };
+            var remote = new TextBlock($"{vm.Remote}/") { TextColor = SemanticColor.SecondaryLabel };
             remote.Shrink = 0;
             row.Add(remote);
             var name = TextField(sheet, vm, nameof(vm.BranchName), () => vm.BranchName, v => vm.BranchName = v);
             name.Grow = 1;
             row.Add(name);
             column.Add(row);
-            var errors = new Text { Style = TextStyle.Caption, IsVisible = false };
+            var errors = new TextBlock { TextStyle = TextStyle.Caption, IsHidden = true };
             column.Add(errors);
 
-            var buttons = new Row { Gap = Metrics.DialogButtonGap, Justify = Justify.End };
+            var buttons = new Row { Gap = Metrics.DialogButtonGap, JustifyContent = Justify.End };
             var cancel = new Button(ButtonText("Cancel")) { Role = ButtonRole.Cancel };
-            cancel.Click += sheet.Destroy;
+            cancel.Clicked += sheet.Close;
             var sure = new Button(ButtonText("Sure")) { Role = ButtonRole.Default };
-            sure.Click += () =>
+            sure.Clicked += () =>
             {
                 if (vm.HasErrors || !vm.Check())
                 {
                     var messages = vm.GetErrors(null).Select(e => e.ErrorMessage).Where(m => !string.IsNullOrEmpty(m)).ToArray();
-                    errors.Value = string.Join("\n", messages);
-                    errors.IsVisible = messages.Length > 0;
+                    errors.Text = string.Join("\n", messages);
+                    errors.IsHidden = messages.Length == 0;
                     return;
                 }
-                sheet.Destroy();
+                sheet.Close();
                 push.PushToNewBranch(vm.BranchName);
             };
             buttons.Add(cancel);
@@ -410,7 +414,7 @@ namespace SourceGit.Views
             var branch = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
             branch.Add(RefLabel(target));
             if (target.IsTrackStatusVisible)
-                branch.Add(new Text(target.TrackStatusDescription) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                branch.Add(new TextBlock(target.TrackStatusDescription) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
 
             var form = Rows((App.Text("DeleteBranch.Branch"), branch));
             if (vm.Upstream != null)
@@ -457,7 +461,7 @@ namespace SourceGit.Views
         private static string ShortSha(string sha) => sha.Length > 10 ? sha[..10] : sha;
 
         /// <summary>Upstream's SHA colour, as the details show it.</summary>
-        private static readonly Color s_sha = Color.Rgba(255, 140, 0);
+        private static readonly Color s_sha = Color.FromRgb(255, 140, 0);
 
         /// <summary>A branch, tag or commit as upstream shows what a popup
         /// acts on: its icon, then its name, or a commit's short SHA and
@@ -473,24 +477,35 @@ namespace SourceGit.Views
                 case Models.Tag tag:
                     return IconLabel("Tag", tag.Name);
                 default:
-                    return new Text(target?.ToString() ?? "");
+                    return new TextBlock(target?.ToString() ?? "");
             }
         }
 
         private static Row IconLabel(string icon, string text)
         {
             var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            row.Add(new Icon(Icons.Get(icon)) { Size = 14 });
-            row.Add(new Text(text) { MaxLines = 1 });
+            row.Add(IconOf(icon, 14));
+            row.Add(new TextBlock(text) { MaxLines = 1 });
             return row;
+        }
+
+        /// <summary>One of upstream's icons on its own, at
+        /// <paramref name="size"/> points.</summary>
+        private static SymbolIcon IconOf(string icon, double size, SemanticColor color = SemanticColor.None)
+        {
+            var symbol = Icons.Symbol(icon);
+            symbol.IconSize = size;
+            if (color != SemanticColor.None)
+                symbol.TextColor = color;
+            return symbol;
         }
 
         private static Row CommitLabel(Models.Commit commit)
         {
             var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            row.Add(new Icon(Icons.Get("Commit")) { Size = 14 });
-            row.Add(new Text(ShortSha(commit.SHA)) { Style = TextStyle.Monospace, Color = s_sha });
-            var subject = new Text(commit.Subject) { MaxLines = 1 };
+            row.Add(IconOf("Commit", 14));
+            row.Add(new TextBlock(ShortSha(commit.SHA)) { TextStyle = TextStyle.Monospace, TextColor = s_sha });
+            var subject = new TextBlock(commit.Subject) { MaxLines = 1 };
             subject.Shrink = 1;
             row.Add(subject);
             return row;
@@ -502,22 +517,18 @@ namespace SourceGit.Views
         /// is ahead and behind, as upstream's badge does.</summary>
         private static Node Targets(List<object> targets, float most = 100, bool trackStatus = false)
         {
-            var list = new ListView<object>(t => t switch
-            {
-                Models.Commit c => c.SHA,
-                Models.Tag tag => "refs/tags/" + tag.Name,
-                _ => ((Models.Branch)t).FullName,
-            }, t =>
+            // The targets are fixed while the popup shows: a row per item.
+            var list = new ListView<object>(t =>
             {
                 var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Sm, Spacing.Sm) };
                 row.Add(RefLabel(t));
                 if (trackStatus && t is Models.Branch { IsTrackStatusVisible: true } branch)
-                    row.Add(new Text(branch.TrackStatusDescription) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                    row.Add(new TextBlock(branch.TrackStatusDescription) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                 return row;
-            }, itemAnimations: false)
+            })
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 26,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = targets,
             };
             // As tall as its rows, up to `most`; then it scrolls.
@@ -526,13 +537,14 @@ namespace SourceGit.Views
             return list;
         }
 
-        private static Checkbox Check(INotifyPropertyChanged vm, string property, string label, Func<bool> get, Action<bool> set,
+        private static CheckBox Check(INotifyPropertyChanged vm, string property, string label, Func<bool> get, Action<bool> set,
             string tip = null)
         {
-            var box = new Checkbox(label);
+            var box = new CheckBox(label);
             if (tip != null)
                 box.ToolTip = tip;
-            Bind.Checked(box, vm, property, get, set);
+            // The property is named: the getter passed in doesn't say it.
+            box.Bind(CheckBox.IsCheckedProperty, vm, get, set, property);
             return box;
         }
 
@@ -549,7 +561,7 @@ namespace SourceGit.Views
         {
             // Narrower than its longest option when the sheet is: AppKit
             // truncates the title.
-            var select = new Select(label) { MinWidth = 0 };
+            var select = new Select { Label = label, MinWidth = 0 };
             IReadOnlyList<T> shown = [];
             void Show()
             {
@@ -560,7 +572,7 @@ namespace SourceGit.Views
             if (itemsProperty != null)
                 Bind.OneWay(vm, itemsProperty, () => items(), _ => Show(), owner: select);
             Bind.OneWay(vm, property, get, _ => Show(), owner: select);
-            select.Changed += i =>
+            select.SelectionChanged += i =>
             {
                 if (i < shown.Count)
                     set(shown[i]);
@@ -583,8 +595,9 @@ namespace SourceGit.Views
         private static RadioGroup LocalChanges(INotifyPropertyChanged vm, string property, Func<Models.DealWithLocalChanges> get,
             Action<Models.DealWithLocalChanges> set)
         {
-            var group = new RadioGroup(App.Text("Checkout.LocalChanges"))
+            var group = new RadioGroup
             {
+                Label = App.Text("Checkout.LocalChanges"),
                 Options =
                 [
                     App.Text("DealWithLocalChanges.DoNothing"),
@@ -593,7 +606,7 @@ namespace SourceGit.Views
                 ],
             };
             Bind.OneWay(vm, property, get, m => group.SelectedIndex = (int)m, owner: group);
-            group.Changed += i => set((Models.DealWithLocalChanges)i);
+            group.SelectionChanged += i => set((Models.DealWithLocalChanges)i);
             return group;
         }
 
@@ -602,8 +615,8 @@ namespace SourceGit.Views
         private static Row Warning(string text)
         {
             var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Start };
-            row.Add(new Icon(Icons.Get("Error")) { Size = 14, Color = Color.Warning });
-            var message = new Text(text) { Color = Color.Warning };
+            row.Add(IconOf("Error", 14, SemanticColor.Warning));
+            var message = new TextBlock(text) { TextColor = SemanticColor.Warning };
             message.Shrink = 1;
             row.Add(message);
             return row;
@@ -616,21 +629,21 @@ namespace SourceGit.Views
         private static Row Testing(INotifyPropertyChanged vm, string property, Func<(Tested State, string Text)> get)
         {
             var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            var spinner = new Spinner();
-            var fine = new Icon(Icons.Get("CheckCircled")) { Size = 14, Color = Color.Success };
-            var conflicts = new Icon(Icons.Get("Error")) { Size = 14, Color = Color.Warning };
-            var text = new Text();
+            var spinner = new Spinner { IsRunning = true };
+            var fine = IconOf("CheckCircled", 14, SemanticColor.Success);
+            var conflicts = IconOf("Error", 14, SemanticColor.Warning);
+            var text = new TextBlock();
             row.Add(spinner);
             row.Add(fine);
             row.Add(conflicts);
             row.Add(text);
             Bind.OneWay(vm, property, get, state =>
             {
-                row.IsVisible = state.State != Tested.Not;
-                spinner.IsVisible = state.State == Tested.Testing;
-                fine.IsVisible = state.State == Tested.Fine;
-                conflicts.IsVisible = state.State == Tested.Conflicts;
-                text.Value = state.Text;
+                row.IsHidden = state.State == Tested.Not;
+                spinner.IsHidden = state.State != Tested.Testing;
+                fine.IsHidden = state.State != Tested.Fine;
+                conflicts.IsHidden = state.State != Tested.Conflicts;
+                text.Text = state.Text;
             }, owner: row);
             return row;
         }
@@ -644,10 +657,10 @@ namespace SourceGit.Views
             var input = TextField(sheet, vm, property, get, set, placeholder);
             input.Grow = 1;
             var browse = new Button("…");
-            browse.Click += async () =>
+            browse.Clicked += async () =>
             {
                 var current = get() ?? "";
-                var chosen = await Dialogs.SaveFile(sheet, name: Path.GetFileName(current), startFolder: Path.GetDirectoryName(current) ?? "");
+                var chosen = await Dialogs.SaveFileAsync(name: Path.GetFileName(current), startFolder: Path.GetDirectoryName(current) ?? "", owner: sheet);
                 if (chosen != null)
                     set(chosen);
             };

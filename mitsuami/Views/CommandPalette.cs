@@ -27,8 +27,10 @@ namespace SourceGit.Views
         {
             Bind.OneWay(launcher, nameof(launcher.CommandPalette), () => launcher.CommandPalette, palette =>
             {
-                Shown?.Destroy();
+                // Let go first: Closed hears this too.
+                var old = Shown;
                 Shown = null;
+                old?.Close();
                 if (palette != null)
                     Show(launcher, palette);
             }, owner: null);
@@ -45,7 +47,6 @@ namespace SourceGit.Views
             Func<IReadOnlyList<object>> Items,
             Func<object> Selected,
             Action<object> Select,
-            Func<object, string> Key,
             Func<object, Node> Row,
             Action Run,
             string LoadingProperty = null,
@@ -58,7 +59,8 @@ namespace SourceGit.Views
                 palette.Close();
                 return;
             }
-            var sheet = Shown = new Window(App.MainWindow, spec.Placeholder, 560, 420);
+            var sheet = Shown = new Window(spec.Placeholder, new Size(560, 420));
+            sheet.ShowModal(App.MainWindow);
             // The sheet closed by itself (its close button): the palette too.
             sheet.Closed += () =>
             {
@@ -76,27 +78,30 @@ namespace SourceGit.Views
             Bind.Search(field, palette, spec.FilterProperty, spec.Filter, spec.SetFilter, owner: field);
             column.Add(field);
             if (spec.Caption != null)
-                column.Add(new Text(spec.Caption) { Style = TextStyle.Caption, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                column.Add(new TextBlock(spec.Caption) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
 
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             area.Grow = 1;
             area.MinHeight = 0;
-            var list = new ListView<object>(spec.Key, spec.Row, itemAnimations: false)
+            // Rows are kept per item by equality: pages, nodes, workspaces,
+            // commands and branches are the view models' own objects, files
+            // are strings.
+            var list = new ListView<object>(spec.Row)
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 28,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
             };
             list.Grow = 1;
             list.MinHeight = 0;
             area.Add(list);
             if (spec.LoadingProperty != null)
             {
-                var spinner = new Spinner { AlignSelf = Align.Center };
+                var spinner = new Spinner { IsRunning = true, AlignSelf = Align.Center };
                 area.Add(spinner);
                 Bind.OneWay(palette, spec.LoadingProperty, spec.Loading, busy =>
                 {
-                    spinner.IsVisible = busy;
-                    list.IsVisible = !busy;
+                    spinner.IsHidden = !busy;
+                    list.IsHidden = busy;
                 }, owner: spinner);
             }
             column.Add(area);
@@ -122,7 +127,7 @@ namespace SourceGit.Views
                 if (selected is [var item] && item != spec.Selected())
                     spec.Select(item);
             };
-            list.Activated += item =>
+            list.ItemActivated += item =>
             {
                 spec.Select(item);
                 spec.Run();
@@ -139,10 +144,10 @@ namespace SourceGit.Views
                 spec.Select(items[next]);
                 ShowSelected();
             }
-            field.OnKey(Shortcut.Of(Key.Down), () => Step(1));
-            field.OnKey(Shortcut.Of(Key.Up), () => Step(-1));
-            field.OnKey(Shortcut.Of(Key.Enter), spec.Run);
-            field.OnKey(Shortcut.Of(Key.Escape), palette.Close);
+            field.OnKey(new Shortcut(Key.Down), () => Step(1));
+            field.OnKey(new Shortcut(Key.Up), () => Step(-1));
+            field.OnKey(new Shortcut(Key.Enter), spec.Run);
+            field.OnKey(new Shortcut(Key.Escape), palette.Close);
             Refresh();
         }
 
@@ -167,16 +172,10 @@ namespace SourceGit.Views
                         },
                         item => item switch
                         {
-                            ViewModels.LauncherPage page => $"page {page.Node.Id}",
-                            ViewModels.RepositoryNode node => $"repo {node.Id}",
-                            _ => item.GetHashCode().ToString(),
-                        },
-                        item => item switch
-                        {
                             ViewModels.LauncherPage page => Line(page.Node.IsRepository ? "Repository" : "Welcome",
                                 page.Node.IsRepository ? page.Node.Name : App.Text("PageTabBar.Welcome.Title"), App.Text("Launcher.Pages")),
                             ViewModels.RepositoryNode node => Line("Folder.Open", node.Name, node.Id, App.Text("Launcher.OpenRepository")),
-                            _ => new Text(item.ToString()),
+                            _ => new TextBlock(item.ToString()),
                         },
                         pages.OpenOrSwitchTo);
                 case WorkspaceCommandPalette workspaces:
@@ -184,19 +183,22 @@ namespace SourceGit.Views
                         nameof(workspaces.Filter), () => workspaces.Filter, v => workspaces.Filter = v,
                         [nameof(workspaces.Visible)], () => workspaces.Visible.Cast<object>().ToList(),
                         () => workspaces.Selected, item => workspaces.Selected = (ViewModels.Workspace)item,
-                        item => item.GetHashCode().ToString(),
                         item =>
                         {
                             var workspace = (ViewModels.Workspace)item;
                             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Sm, Spacing.Sm) };
                             row.Add(Workspaces.IconOf(workspace));
-                            var name = new Text(workspace.Name ?? "") { MaxLines = 1 };
+                            var name = new TextBlock(workspace.Name ?? "") { MaxLines = 1 };
                             name.Grow = 1;
                             name.Shrink = 1;
                             name.MinWidth = 0;
                             row.Add(name);
                             if (workspace.IsActive)
-                                row.Add(new Icon(Icons.Get("Check")) { Size = 12 });
+                            {
+                                var check = Icons.Symbol("Check");
+                                check.IconSize = 12;
+                                row.Add(check);
+                            }
                             return row;
                         },
                         workspaces.Switch);
@@ -205,7 +207,6 @@ namespace SourceGit.Views
                         nameof(commands.Filter), () => commands.Filter, v => commands.Filter = v,
                         [nameof(commands.VisibleCmds)], () => commands.VisibleCmds?.Cast<object>().ToList() ?? [],
                         () => commands.SelectedCmd, item => commands.SelectedCmd = (ViewModels.RepositoryCommandPaletteCmd)item,
-                        item => ((ViewModels.RepositoryCommandPaletteCmd)item).Label,
                         item => Line(((ViewModels.RepositoryCommandPaletteCmd)item).Icon, ((ViewModels.RepositoryCommandPaletteCmd)item).Label),
                         commands.Exec);
                 case ViewModels.CheckoutCommandPalette checkout:
@@ -229,15 +230,9 @@ namespace SourceGit.Views
                         () => compare.CompareTo, item => compare.CompareTo = item,
                         item => item switch
                         {
-                            Models.Branch b => $"branch {b.FullName}",
-                            Models.Tag t => $"tag {t.Name}",
-                            _ => item.ToString(),
-                        },
-                        item => item switch
-                        {
                             Models.Branch b => Line("Branch", b.FriendlyName),
                             Models.Tag t => Line("Tag", t.Name),
-                            _ => new Text(item.ToString()),
+                            _ => new TextBlock(item.ToString()),
                         },
                         () =>
                         {
@@ -273,7 +268,6 @@ namespace SourceGit.Views
                         nameof(actions.Filter), () => actions.Filter, v => actions.Filter = v,
                         [nameof(actions.VisibleActions)], () => actions.VisibleActions?.Cast<object>().ToList() ?? [],
                         () => actions.Selected, item => actions.Selected = (ViewModels.ExecuteCustomActionCommandPaletteCmd)item,
-                        item => ((ViewModels.ExecuteCustomActionCommandPaletteCmd)item).Name,
                         item =>
                         {
                             var cmd = (ViewModels.ExecuteCustomActionCommandPaletteCmd)item;
@@ -290,7 +284,6 @@ namespace SourceGit.Views
             new(title, App.Text("CommandPalette.Branches"), filterProperty, filter, setFilter,
                 [itemsProperty], () => branches()?.Cast<object>().ToList() ?? [],
                 selected, item => select((Models.Branch)item),
-                item => ((Models.Branch)item).FullName,
                 item => Line("Branch", ((Models.Branch)item).FriendlyName),
                 run);
 
@@ -300,7 +293,6 @@ namespace SourceGit.Views
             new(App.Text("CommandPalette.RevisionFiles"), App.Text("CommandPalette.RevisionFiles"), filterProperty, filter, setFilter,
                 [itemsProperty], () => files()?.Cast<object>().ToList() ?? [],
                 selected, item => select((string)item),
-                item => (string)item,
                 item => Line("File", Path.GetFileName((string)item), Path.GetDirectoryName((string)item)),
                 run, loadingProperty, loading);
 
@@ -309,13 +301,15 @@ namespace SourceGit.Views
         private static Node Line(string icon, string title, string detail = null, string note = null)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Sm, Spacing.Sm) };
-            row.Add(new Icon(Icons.Get(icon)) { Size = 14 });
-            var text = new Text(title) { MaxLines = 1 };
+            var symbol = Icons.Symbol(icon);
+            symbol.IconSize = 14;
+            row.Add(symbol);
+            var text = new TextBlock(title) { MaxLines = 1 };
             text.Shrink = 0;
             row.Add(text);
             if (!string.IsNullOrEmpty(detail))
             {
-                var more = new Text(detail) { MaxLines = 1, Color = Color.SecondaryLabel };
+                var more = new TextBlock(detail) { MaxLines = 1, TextColor = SemanticColor.SecondaryLabel };
                 more.Shrink = 1;
                 more.MinWidth = 0;
                 row.Add(more);
@@ -324,7 +318,7 @@ namespace SourceGit.Views
             gap.Grow = 1;
             row.Add(gap);
             if (!string.IsNullOrEmpty(note))
-                row.Add(new Text(note) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                row.Add(new TextBlock(note) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             return row;
         }
     }

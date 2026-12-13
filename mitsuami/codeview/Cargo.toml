@@ -1,55 +1,42 @@
 [workspace]
 
 [package]
-name = "sourcegit-codeview"
-description = "SourceGit's code view: an embedded bemtvi, in one C ABI library with mitsuami's and extras'"
+name = "sourcegit-mitsuami"
+description = "SourceGit's libmitsuami: mitsuami's C API, the platform's extensions, extras and bemtvi's editor, in one library"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 publish = false
 
 [lib]
-name = "sourcegit_codeview"
-crate-type = ["cdylib", "rlib"]
+# libmitsuami's name (mitsuami.dll, libmitsuami.dylib, libmitsuami.so), so
+# Mitsuamia.Interop finds it beside the app as it finds libmitsuami.
+name = "mitsuami"
+crate-type = ["cdylib"]
 
 [features]
-kde = ["mitsuami-extras-ffi/kde", "mitsuami/kde"]
-# The headless backend, for the port's C# tests (`src/test_host.rs`). Never in what ships.
-test-host = ["dep:mitsuami-headless"]
+# Qt Quick and Kirigami instead of GTK 4 on Linux, as libmitsuami's.
+kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde", "mitsuami-extras-ffi/kde"]
 
-# Tests run on mitsuami's own harness (native UI must own the main thread).
-[[test]]
-name = "ffi"
-harness = false
-
-# The sibling checkouts, as the port's csproj takes mitsuamia's: extras' and
-# mitsuami's C ABIs aren't published, and neither is bemtvi.
+# The sibling checkouts, as the port's csproj takes mitsuamia's: none of
+# these is published while mitsuami's C API is a pre-release. bemtvi's
+# editor and extras take mitsuami from its c-api branch; the patches below
+# put them on the same checkout, as one process holds one mitsuami core.
 [dependencies]
-anyhow = "=1.0.105"
-# A sibling `bemtvi` checkout, as `edge.yml` makes one. On the maintainer's Linux machine it's a
-# link to another checkout.
-bemtvi-mitsuami = { path = "../../../bemtvi/crates/bemtvi-mitsuami" }
-mitsuami = { path = "../../../mitsuami/crates/mitsuami" }
-mitsuami-ffi = { path = "../../../mitsuami/crates/mitsuami-ffi" }
+bemtvi-mitsuami-ffi = { path = "../../../bemtvi/crates/bemtvi-mitsuami-ffi" }
 mitsuami-extras-ffi = { path = "../../../mitsuami-extras/crates/mitsuami-extras-ffi" }
-mitsuami-headless = { path = "../../../mitsuami/crates/mitsuami-headless", optional = true }
-serde_json = "=1.0.154"
+mitsuami-ffi = { path = "../../../mitsuami/crates/mitsuami-ffi" }
+mitsuami-ffi-platform = { path = "../../../mitsuami/crates/mitsuami-ffi-platform" }
 
-[dev-dependencies]
-mitsuami-test = { path = "../../../mitsuami/crates/mitsuami-test" }
-
-# bemtvi takes mitsuami from crates.io, extras its C ABI from a release's tag, and the port the
-# sibling checkout. Two mitsuamis in one process would be two cores, so they build against the
-# sibling too.
 [patch.crates-io]
 mitsuami = { path = "../../../mitsuami/crates/mitsuami" }
-mitsuami-test = { path = "../../../mitsuami/crates/mitsuami-test" }
 
 [patch."https://github.com/Roboport-Tecnologia/mitsuami"]
 mitsuami-ffi = { path = "../../../mitsuami/crates/mitsuami-ffi" }
 
-# bemtvi and its renderer are far too slow unoptimized to judge how the editor feels, so
-# everything but this crate is optimized in the build the harness and `run-port.sh` use.
+# bemtvi and its renderer are far too slow unoptimized to judge how the
+# editor feels, so the dependencies are optimized in the build `run-port.sh`
+# and the tests use.
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
@@ -58,7 +45,7 @@ split-debuginfo = "unpacked"
 opt-level = 3
 debug = false
 
-# As bemtvi's, for what's packaged: this workspace's profiles are the ones that count.
+# As bemtvi's, for what's packaged.
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -53,12 +53,12 @@ namespace SourceGit.Views
                 if (canMerge)
                     menu.Add(Popup(repo, App.Text("CommitCM.MergeMultiple"), () => new ViewModels.MergeMultiple(repo, selected)));
                 if (canCherryPick || canMerge)
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
             }
 
             menu.Add(new MenuItem(App.Text("CommitCM.SaveAsPatch"), async () =>
             {
-                if (await Dialogs.OpenFolder(null) is not { } folder)
+                if (await Dialogs.OpenFolderAsync() is not { } folder)
                     return;
                 try
                 {
@@ -77,7 +77,7 @@ namespace SourceGit.Views
                     repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
                 }
             }));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
 
             menu.Add(new Submenu(App.Text("Copy"),
             [
@@ -88,7 +88,7 @@ namespace SourceGit.Views
                         builder.Append(c.SHA.AsSpan(0, 10)).Append(" - ").AppendLine(c.Subject);
                     Clipboard.SetText(builder.ToString());
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("CommitCM.CopySHA"), () => Clipboard.SetText(Lines(selected, c => c.SHA))),
                 new MenuItem(App.Text("CommitCM.CopySubject"), () => Clipboard.SetText(Lines(selected, c => c.Subject))),
                 new MenuItem(App.Text("CommitCM.CopyCommitMessage"), async () =>
@@ -140,19 +140,19 @@ namespace SourceGit.Views
                 }
 
                 if (menu.Count > 0)
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
             }
 
             if (tags.Count > 0)
             {
                 foreach (var tag in tags)
                     menu.Add(Tag(repo, tag, current));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
 
             menu.Add(Popup(repo, App.Text("CreateBranch"), () => new ViewModels.CreateBranch(repo, commit)));
             menu.Add(Popup(repo, App.Text("CreateTag"), () => new ViewModels.CreateTag(repo, commit)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
 
             if (!repo.IsBare)
             {
@@ -179,13 +179,13 @@ namespace SourceGit.Views
                 if (!isHead)
                     menu.Add(Popup(repo, App.Text("CommitCM.Checkout"), () => new ViewModels.CheckoutDetached(repo, commit)));
 
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 var manually = App.Text("CommitCM.InteractiveRebase.Manually", current.Name, target);
                 if (commit.IsMerged && commit.Parents.Count > 0)
                 {
                     var rebase = new List<MenuEntry>();
                     if (!isHead)
-                        rebase.AddRange([new MenuItem(manually, () => InteractiveRebase.Show(repo, commit)), MenuSeparator.Instance]);
+                        rebase.AddRange([new MenuItem(manually, () => InteractiveRebase.Show(repo, commit)), new MenuSeparator()]);
                     MenuItem Prefilled(string key, Models.InteractiveRebaseAction action) =>
                         new(App.Text(key), () => _ = InteractiveRebase.ShowWithAction(repo, commit, action));
                     rebase.AddRange(
@@ -202,7 +202,7 @@ namespace SourceGit.Views
                 {
                     menu.Add(new MenuItem(manually, () => InteractiveRebase.Show(repo, commit)));
                 }
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
 
             if (!isHead)
@@ -214,7 +214,7 @@ namespace SourceGit.Views
                     {
                         menu.Add(Popup(repo, App.Text("CommitCM.PushRevision", commit.SHA.Substring(0, 10), upstream.FriendlyName),
                             () => new ViewModels.PushRevision(repo, commit, upstream)));
-                        menu.Add(MenuSeparator.Instance);
+                        menu.Add(new MenuSeparator());
                     }
                 }
 
@@ -228,12 +228,12 @@ namespace SourceGit.Views
                 }));
                 if (repo.LocalChangesCount > 0)
                     menu.Add(new MenuItem(App.Text("CommitCM.CompareWithWorktree"), () => vm.CompareWithWorktree(commit)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
 
             menu.Add(new MenuItem(App.Text("CommitCM.SaveAsPatch"), async () =>
             {
-                if (await Dialogs.OpenFolder(null) is not { } folder)
+                if (await Dialogs.OpenFolderAsync() is not { } folder)
                     return;
                 try
                 {
@@ -246,7 +246,7 @@ namespace SourceGit.Views
                 }
             }));
             menu.Add(Popup(repo, App.Text("Archive"), () => new ViewModels.Archive(repo, commit)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
 
             var actions = repo.GetCustomActions(Models.CustomActionScope.Commit);
             if (actions.Count > 0)
@@ -261,14 +261,14 @@ namespace SourceGit.Views
                     custom.Add(new MenuItem(title, async () => await repo.ExecCustomActionAsync(dup, commit)));
                 }
                 menu.Add(new Submenu(App.Text("CommitCM.CustomAction"), custom));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
 
             menu.Add(new Submenu(App.Text("Copy"),
             [
                 new MenuItem(App.Text("CommitCM.CopySHA") + " - " + App.Text("CommitCM.CopySubject"),
                     () => Clipboard.SetText($"{commit.SHA.AsSpan(0, 10)} - {commit.Subject}")),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("CommitCM.CopySHA"), () => Clipboard.SetText(commit.SHA)),
                 new MenuItem(App.Text("CommitCM.CopySubject"), () => Clipboard.SetText(commit.Subject)),
                 new MenuItem(App.Text("CommitCM.CopyCommitMessage"), async () => Clipboard.SetText(await vm.GetCommitFullMessageAsync(commit))),
@@ -301,7 +301,7 @@ namespace SourceGit.Views
 
         private static MenuEntry CurrentBranch(ViewModels.Repository repo, Models.Branch current)
         {
-            var menu = new List<MenuEntry> { Visibility(repo, current), MenuSeparator.Instance };
+            var menu = new List<MenuEntry> { Visibility(repo, current), new MenuSeparator() };
             if (!string.IsNullOrEmpty(current.Upstream))
             {
                 var upstream = current.Upstream.Substring(13);
@@ -311,13 +311,13 @@ namespace SourceGit.Views
                     if (b != null && repo.CanCreatePopup())
                         await repo.ShowAndStartPopupAsync(new ViewModels.Merge(repo, b, current.Name, true));
                 })
-                { Enabled = current.Ahead.Count == 0 && current.Behind.Count > 0 });
+                { IsEnabled = current.Ahead.Count == 0 && current.Behind.Count > 0 });
                 menu.Add(Popup(repo, App.Text("BranchCM.Pull", upstream), () => new ViewModels.Pull(repo, null)));
             }
             menu.Add(Popup(repo, App.Text("BranchCM.Push", current.Name), () => new ViewModels.Push(repo, current), repo.Remotes.Count > 0));
             menu.Add(SidebarMenus.Pin(repo, current));
             menu.Add(Popup(repo, App.Text("BranchCM.Rename", current.Name), () => new ViewModels.RenameBranch(repo, current)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             GitFlowFinish(menu, repo, current);
             menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(current.Name)));
             return new Submenu(current.Name, menu);
@@ -325,7 +325,7 @@ namespace SourceGit.Views
 
         private static MenuEntry OtherLocalBranch(ViewModels.Repository repo, Models.Branch branch, Models.Branch current, bool merged)
         {
-            var menu = new List<MenuEntry> { Visibility(repo, branch), MenuSeparator.Instance };
+            var menu = new List<MenuEntry> { Visibility(repo, branch), new MenuSeparator() };
             if (!repo.IsBare)
             {
                 if (string.IsNullOrEmpty(branch.WorktreePath))
@@ -347,11 +347,11 @@ namespace SourceGit.Views
             menu.Add(SidebarMenus.Pin(repo, branch));
             menu.Add(Popup(repo, App.Text("BranchCM.Rename", branch.Name), () => new ViewModels.RenameBranch(repo, branch)));
             menu.Add(Popup(repo, App.Text("BranchCM.Delete", branch.Name), () => new ViewModels.DeleteBranch(repo, branch)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             if (!repo.IsBare)
                 GitFlowFinish(menu, repo, branch);
             menu.Add(new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, branch)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(branch.Name)));
             return new Submenu(branch.Name, menu);
         }
@@ -362,14 +362,14 @@ namespace SourceGit.Views
             return new Submenu(name,
             [
                 Visibility(repo, branch),
-                MenuSeparator.Instance,
-                new MenuItem(App.Text("BranchCM.Checkout", name), async () => await repo.CheckoutBranchAsync(branch)) { Enabled = !repo.IsBare },
+                new MenuSeparator(),
+                new MenuItem(App.Text("BranchCM.Checkout", name), async () => await repo.CheckoutBranchAsync(branch)) { IsEnabled = !repo.IsBare },
                 Popup(repo, App.Text("BranchCM.CheckoutAsWorktree", name), () => new ViewModels.CheckoutRemoteBranchAsWorktree(repo, branch)),
                 Popup(repo, App.Text("BranchCM.Merge", name, current.Name), () => new ViewModels.Merge(repo, branch, current.Name, false), !merged),
                 Popup(repo, App.Text("BranchCM.Delete", name), () => new ViewModels.DeleteBranch(repo, branch)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, branch)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("BranchCM.CopyName"), () => Clipboard.SetText(name)),
             ]);
         }
@@ -378,12 +378,12 @@ namespace SourceGit.Views
             new Submenu(tag.Name,
             [
                 Visibility(repo, tag),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Popup(repo, App.Text("TagCM.Push", tag.Name), () => new ViewModels.PushTag(repo, tag), repo.Remotes.Count > 0),
                 Popup(repo, App.Text("TagCM.Delete", tag.Name), () => new ViewModels.DeleteTag(repo, tag)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("BranchCM.CompareWithSpecial", current.Name), () => Compare.Show(repo, current, tag)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("TagCM.CopyName"), () => Clipboard.SetText(tag.Name)),
             ]);
 
@@ -393,7 +393,7 @@ namespace SourceGit.Views
             if (type == Models.GitFlowBranchType.None)
                 return;
             menu.Add(Popup(repo, App.Text("BranchCM.Finish", branch.Name), () => new ViewModels.GitFlowFinish(repo, branch, type)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
         }
 
         /// <summary>
@@ -411,9 +411,9 @@ namespace SourceGit.Views
                     mode.IsFiltered = false;
                     mode.IsExcluded = false;
                 })
-                { Checked = !mode.IsFiltered && !mode.IsExcluded, Radio = true },
-                new MenuItem(App.Text("Repository.FilterCommits.Include"), () => mode.IsFiltered = true) { Checked = mode.IsFiltered, Radio = true },
-                new MenuItem(App.Text("Repository.FilterCommits.Exclude"), () => mode.IsExcluded = true) { Checked = mode.IsExcluded, Radio = true },
+                { IsChecked = !mode.IsFiltered && !mode.IsExcluded, IsRadio = true },
+                new MenuItem(App.Text("Repository.FilterCommits.Include"), () => mode.IsFiltered = true) { IsChecked = mode.IsFiltered, IsRadio = true },
+                new MenuItem(App.Text("Repository.FilterCommits.Exclude"), () => mode.IsExcluded = true) { IsChecked = mode.IsExcluded, IsRadio = true },
             ]);
         }
 
@@ -425,12 +425,12 @@ namespace SourceGit.Views
                 if (repo.CanCreatePopup())
                     repo.ShowPopup(popup());
             })
-            { Enabled = enabled };
+            { IsEnabled = enabled };
 
         /// <summary>An item for one of upstream's dialogs or windows, which
         /// aren't ported yet: it says so.</summary>
         internal static MenuItem NotPorted(string title, string what) =>
-            new(title, () => _ = Dialogs.Alert(null, $"{what} isn't ported to mitsuami yet.", "", [App.Text("Sure")]));
+            new(title, () => _ = Dialogs.AlertAsync($"{what} isn't ported to mitsuami yet.", "", AlertStyle.Info, [App.Text("Sure")]));
 
         private static string Lines(List<Models.Commit> commits, Func<Models.Commit, string> line)
         {

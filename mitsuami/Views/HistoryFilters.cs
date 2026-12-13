@@ -20,36 +20,35 @@ namespace SourceGit.Views
         {
             var bar = new Column { AlignItems = Align.Stretch };
             bar.Shrink = 0;
-            var row = new Row { AlignItems = Align.Center, Padding = new Thickness(Spacing.None, Spacing.Md, Spacing.None, Spacing.Sm) };
-            row.Add(new Background { Inset = new Thickness(0) });
-            var mode = new Icon(Icons.Get("Filter")) { Size = 12, Color = Color.SecondaryLabel };
+            var row = new Row { AlignItems = Align.Center, Padding = new Edges(Spacing.None, Spacing.Md, Spacing.None, Spacing.Sm) };
+            row.Add(Background());
+            var mode = new SymbolIcon { IconSize = 12, TextColor = SemanticColor.SecondaryLabel }.With(Icons.Get("Filter"));
             row.Add(mode);
 
-            var chips = new Row { AlignItems = Align.Center, Wrap = true, Margin = new Thickness(Spacing.Xs, Spacing.Sm) };
+            var chips = new Row { AlignItems = Align.Center, Wrap = true, Margin = new Edges(Spacing.Xs, Spacing.Sm) };
             chips.Grow = 1;
             chips.Width = 0;
             row.Add(chips);
-            var summary = new Text { Color = Color.SecondaryLabel, Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
+            var summary = new TextBlock { TextColor = SemanticColor.SecondaryLabel, Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
             summary.Grow = 1;
             row.Add(summary);
 
             var collapse = new Button(App.Text("Repository.FilterCommits.Collapse"))
             {
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
-                Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg),
+                Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg),
             };
-            collapse.Click += () => vm.IsHistoryFiltersCollapsed = !vm.IsHistoryFiltersCollapsed;
+            collapse.Clicked += () => vm.IsHistoryFiltersCollapsed = !vm.IsHistoryFiltersCollapsed;
             row.Add(collapse);
             var clear = new Button(App.Text("Repository.ClearAllCommitsFilter"))
             {
-                Icon = Icons.Get("RemoveAll", 14, 1),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.ClearAllCommitsFilter"),
-                Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Metrics.ButtonGap),
-            };
-            clear.Click += vm.ClearHistoryFilters;
+                Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Metrics.ButtonGap),
+            }.With(Icons.Get("RemoveAll", 14, 1));
+            clear.Clicked += vm.ClearHistoryFilters;
             row.Add(clear);
             bar.Add(row);
             bar.Add(new Separator());
@@ -70,19 +69,19 @@ namespace SourceGit.Views
                     foreach (var f in followed)
                         f.PropertyChanged += FilterChanged;
                 }
-                bar.IsVisible = filters is { Count: > 0 };
+                bar.IsHidden = filters is not { Count: > 0 };
                 if (filters is not { Count: > 0 })
                     return;
-                mode.IsVisible = vm.HistoryFilterMode != Models.FilterMode.None;
-                mode.Vector = Icons.Get(vm.HistoryFilterMode == Models.FilterMode.Excluded ? "EyeClose" : "Filter");
+                mode.IsHidden = vm.HistoryFilterMode == Models.FilterMode.None;
+                mode.SetIcon(Icons.Get(vm.HistoryFilterMode == Models.FilterMode.Excluded ? "EyeClose" : "Filter"));
                 var collapsed = vm.IsHistoryFiltersCollapsed;
-                chips.IsVisible = !collapsed;
-                summary.IsVisible = collapsed;
-                summary.Value = $"{filters.Count} {App.Text("Repository.FilterCommits.Summary")}";
+                chips.IsHidden = collapsed;
+                summary.IsHidden = !collapsed;
+                summary.Text = $"{filters.Count} {App.Text("Repository.FilterCommits.Summary")}";
                 var toggle = App.Text(collapsed ? "Repository.FilterCommits.Expand" : "Repository.FilterCommits.Collapse");
                 collapse.Label = toggle;
                 collapse.ToolTip = toggle;
-                collapse.Icon = Icons.Get(collapsed ? "DoubleDown" : "DoubleUp", 12);
+                collapse.SetIcon(Icons.Get(collapsed ? "DoubleDown" : "DoubleUp", 12));
                 foreach (var chip in chips.Children.ToArray())
                     chip.Destroy();
                 foreach (var filter in filters)
@@ -105,7 +104,7 @@ namespace SourceGit.Views
             Bind.OneWay(vm, nameof(vm.UIStates), () => vm.UIStates, _ => Watch(), owner: bar);
             Bind.OneWay(vm, nameof(vm.HistoryFilterMode), () => vm.HistoryFilterMode, _ => Show(), owner: bar);
             Bind.OneWay(vm, nameof(vm.IsHistoryFiltersCollapsed), () => vm.IsHistoryFiltersCollapsed, _ => Show(), owner: bar);
-            bar.Forgotten += () =>
+            bar.Destroyed += () =>
             {
                 if (watched != null)
                     watched.HistoryFilters.CollectionChanged -= Changed;
@@ -121,34 +120,33 @@ namespace SourceGit.Views
         /// and a button removing it.</summary>
         private static Node Chip(ViewModels.Repository vm, Models.HistoryFilter filter)
         {
-            var line = new Row { AlignItems = Align.Center, Margin = new Thickness(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.None) };
+            var line = new Row { AlignItems = Align.Center, Margin = new Edges(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.None) };
             line.MinHeight = 20;
-            var chip = new Row { AlignItems = Align.Center, Padding = new Thickness(Spacing.None, Spacing.Sm) };
+            var chip = new Row { AlignItems = Align.Center, Padding = new Edges(Spacing.None, Spacing.Sm) };
             chip.MinHeight = 20;
             var (r, g, b) = filter.Mode == Models.FilterMode.Excluded ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)128, (byte)0);
-            chip.Add(new Outline(Color.Rgba(r, g, b)) { Inset = new Thickness(0) });
+            chip.Add(Outline(Color.FromRgb(r, g, b)));
 
             var isRef = filter.Type is Models.FilterType.LocalBranch or Models.FilterType.RemoteBranch or Models.FilterType.Tag;
             var icon = !isRef ? "Folder" : !filter.IsValid ? "Error" : filter.Type == Models.FilterType.Tag ? "Tag" : "Branch";
-            chip.Add(new Icon(Icons.Get(icon)) { Size = 12, Color = isRef && !filter.IsValid ? Color.Rgba(255, 140, 0) : Color.Label });
+            chip.Add(new SymbolIcon { IconSize = 12, TextColor = isRef && !filter.IsValid ? Color.FromRgb(255, 140, 0) : SemanticColor.Label }.With(Icons.Get(icon)));
 
             var pattern = filter.Pattern ?? "";
             if (pattern.StartsWith("refs/heads/", StringComparison.Ordinal))
                 pattern = pattern[11..];
             else if (pattern.StartsWith("refs/remotes/", StringComparison.Ordinal))
                 pattern = pattern[13..];
-            var text = new Text(pattern) { MaxLines = 1, Margin = new Thickness(Spacing.None, Spacing.Sm, Spacing.None, Spacing.Xs) };
+            var text = new TextBlock(pattern) { MaxLines = 1, Margin = new Edges(Spacing.None, Spacing.Sm, Spacing.None, Spacing.Xs) };
             text.MaxWidth = 480;
             text.ToolTip = filter.Pattern;
             chip.Add(text);
 
             var remove = new Button($"{App.Text("Repository.FilterCommits.Default")} {pattern}")
             {
-                Icon = Icons.Get("Close", 8),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
-            };
-            remove.Click += () => vm.RemoveHistoryFilter(filter);
+            }.With(Icons.Get("Close", 8));
+            remove.Clicked += () => vm.RemoveHistoryFilter(filter);
             chip.Add(remove);
             line.Add(chip);
             return line;
@@ -156,16 +154,39 @@ namespace SourceGit.Views
 
         /// <summary>Behind the bar: upstream's popup colour, the controls'
         /// background here.</summary>
-        private sealed class Background() : DrawnWidget("HistoryFilterBar", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) => canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.ControlBackground);
-        }
+        private static DrawnView Background() =>
+            new(default, (canvas, size) => canvas.FillRect(new Rect(0, 0, size.Width, size.Height), SemanticColor.ControlBackground))
+            {
+                DebugName = "HistoryFilterBar",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
 
         /// <summary>A chip's outline, its ends round.</summary>
-        private sealed class Outline(Color color) : DrawnWidget("HistoryFilterChip", 0, 0)
+        private static DrawnView Outline(Color color) =>
+            new(default, (canvas, size) =>
+                canvas.StrokeRect(new Rect(0.5f, 0.5f, size.Width - 1, size.Height - 1), color, 1, (size.Height - 1) / 2))
+            {
+                DebugName = "HistoryFilterChip",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
+    }
+
+    /// <summary>An icon set where an initializer's <c>Icon =</c> was: the
+    /// vector icons are set by a call now.</summary>
+    file static class IconInit
+    {
+        public static T With<T>(this T node, VectorIcon icon) where T : Node
         {
-            protected override void Draw(Canvas canvas) =>
-                canvas.StrokeRect(0.5f, 0.5f, canvas.Width - 1, canvas.Height - 1, color, 1, (canvas.Height - 1) / 2);
+            switch (node)
+            {
+                case Button b: b.SetIcon(icon); break;
+                case ToggleButton t: t.SetIcon(icon); break;
+                case MenuButton m: m.SetIcon(icon); break;
+                case SymbolIcon s: s.SetIcon(icon); break;
+            }
+            return node;
         }
     }
 }

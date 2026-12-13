@@ -37,7 +37,7 @@ namespace SourceGit.Views
                     return _ => Rows((App.Text("StashDropConfirm.Label"), StashLabel(vm.Stash)));
                 case ViewModels.ClearStashes:
                     title = App.Text("ClearStashes");
-                    return _ => new Text(App.Text("ClearStashes.Message"));
+                    return _ => new TextBlock(App.Text("ClearStashes.Message"));
                 case ViewModels.CheckoutBranchFromStash vm:
                     title = App.Text("CheckoutBranchFromStash");
                     return sheet => Rows(
@@ -57,11 +57,11 @@ namespace SourceGit.Views
             switch (vm.Mode)
             {
                 case ViewModels.DiscardAllMode all:
-                    form = Rows((App.Text("Discard.Changes"), new Text(App.Text("Discard.All"))));
-                    Checkbox Include(string label, bool value, Action<bool> set)
+                    form = Rows((App.Text("Discard.Changes"), new TextBlock(App.Text("Discard.All"))));
+                    CheckBox Include(string label, bool value, Action<bool> set)
                     {
-                        var box = new Checkbox(App.Text(label)) { IsChecked = value };
-                        box.Changed += set;
+                        var box = new CheckBox(App.Text(label)) { IsChecked = value };
+                        box.Toggled += set;
                         return box;
                     }
                     form.Add(Field("", Include("Discard.IncludeModified", all.IncludeModified, v => all.IncludeModified = v)));
@@ -88,26 +88,26 @@ namespace SourceGit.Views
         private static Node StashForm(ViewModels.StashChanges vm)
         {
             var modes = Models.DealWithChangesAfterStashing.Supported;
-            var mode = new Select(App.Text("Stash.Mode"))
+            var mode = new Select
             {
+                Label = App.Text("Stash.Mode"),
                 Options = modes.Select(m => $"{m.Label}  ({m.Desc})").ToArray(),
                 SelectedIndex = Math.Clamp(vm.ChangesAfterStashing, 0, modes.Count - 1),
                 MinWidth = 0,
             };
-            mode.Changed += i => vm.ChangesAfterStashing = i;
+            mode.SelectionChanged += i => vm.ChangesAfterStashing = i;
 
-            var editor = new TextAreaWithPlaceholder(App.Text("Stash.Message.Placeholder"));
+            var editor = new Mitsuamia.Extras.TextArea(App.Text("Stash.Message.Placeholder"), vm.Message ?? "");
             editor.Height = 100;
             var message = editor.Area;
             message.AccessibleName = App.Text("Stash.Message");
-            message.Value = vm.Message ?? "";
-            message.Changed += v => vm.Message = v;
+            message.TextChanged += v => vm.Message = v;
 
             var form = Rows((App.Text("Stash.Mode"), mode));
             form.Add(TopField(App.Text("Stash.Message"), editor));
             if (vm.HasSelectedFiles)
             {
-                var tip = new Text(App.Text("Stash.TipForSelectedFiles")) { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
+                var tip = new TextBlock(App.Text("Stash.TipForSelectedFiles")) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
                 tip.Shrink = 1;
                 form.Add(Field("", tip));
             }
@@ -117,7 +117,7 @@ namespace SourceGit.Views
                     "--staged. If file is staged partically, the unstaged part of it will also be stashed.")));
                 var untracked = Field("", Check(vm, nameof(vm.IncludeUntracked), App.Text("Stash.IncludeUntracked"), () => vm.IncludeUntracked,
                     v => vm.IncludeUntracked = v, "--include-untracked"));
-                Bind.OneWay(vm, nameof(vm.OnlyStaged), () => vm.OnlyStaged, only => untracked.IsVisible = !only, owner: untracked);
+                Bind.OneWay(vm, nameof(vm.OnlyStaged), () => vm.OnlyStaged, only => untracked.IsHidden = only, owner: untracked);
                 form.Add(untracked);
             }
             return form;
@@ -128,9 +128,11 @@ namespace SourceGit.Views
         private static Row StashLabel(Models.Stash stash)
         {
             var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            row.Add(new Icon(Icons.Get("Stashes")) { Size = 12 });
-            row.Add(new Text(stash.Name) { Color = s_sha });
-            var subject = new Text(stash.Subject) { MaxLines = 1 };
+            var icon = Icons.Symbol("Stashes");
+            icon.IconSize = 12;
+            row.Add(icon);
+            row.Add(new TextBlock(stash.Name) { TextColor = s_sha });
+            var subject = new TextBlock(stash.Subject) { MaxLines = 1 };
             subject.Shrink = 1;
             row.Add(subject);
             return row;

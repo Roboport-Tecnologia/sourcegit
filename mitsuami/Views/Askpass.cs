@@ -17,13 +17,13 @@ namespace SourceGit.Views
     {
         public static void Show(string prompt)
         {
-            var window = new Window(App.Text("Askpass"), 400);
+            var window = new Window(App.Text("Askpass"), new Size(400, 0), WindowSizing.FollowContentHeight);
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(prompt));
+            column.Add(new TextBlock(prompt));
             var field = new PasswordInput { AccessibleName = prompt };
             column.Add(field);
 
-            var buttons = new Row { Gap = Metrics.DialogButtonGap, Justify = Justify.End };
+            var buttons = new Row { Gap = Metrics.DialogButtonGap, JustifyContent = Justify.End };
             var cancel = new Button(Popups.ButtonText("Cancel")) { Role = ButtonRole.Cancel };
             var sure = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
             buttons.Add(cancel);
@@ -39,7 +39,7 @@ namespace SourceGit.Views
                 if (answered)
                     return;
                 answered = true;
-                var bytes = Encoding.UTF8.GetBytes(field.Value ?? string.Empty);
+                var bytes = Encoding.UTF8.GetBytes(field.Text ?? string.Empty);
                 try
                 {
                     var output = Console.OpenStandardOutput();
@@ -61,9 +61,9 @@ namespace SourceGit.Views
                 Console.Out.WriteLine("No passphrase entered.");
                 App.Quit(-1);
             }
-            sure.Click += Enter;
-            field.Submit += Enter;
-            cancel.Click += Refuse;
+            sure.Clicked += Enter;
+            field.Submitted += Enter;
+            cancel.Clicked += Refuse;
             window.Closed += Refuse;
         }
     }

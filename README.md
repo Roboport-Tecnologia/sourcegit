@@ -14,7 +14,7 @@ The port is a proof of concept. It also serves as the first real app for [mitsua
 
 * **Upstream's code is compiled as is.** `src/Models`, `src/ViewModels`, `src/Commands`, `src/AI` and `src/Native` build unchanged into the port (`mitsuami/SourceGit.Mitsuami.csproj`). Small stand-ins for the Avalonia types they use live in `mitsuami/Shims`. Locales and icons are upstream's, embedded.
 * **Only the views are new.** `mitsuami/Views` replaces the `.axaml` views with mitsuami ones, built on the same view models.
-* **The code views are an embedded editor.** Diffs, blame, file contents, the merge editor and the commit message box run in [bemtvi](https://github.com/bemtvi/bemtvi), a vim-style editor with modeless, vim and helix modes. Its features are Lua plugins in `mitsuami/codeview`, which has its own [README](mitsuami/codeview/README.md).
+* **The code views are an embedded editor.** Diffs, blame, file contents, the merge editor and the commit message box run in [bemtvi](https://github.com/bemtvi/bemtvi), a vim-style editor with modeless, vim and helix modes, through its extension of mitsuami's C API (`MIMI_BTV_editor`). Its features are Lua plugins in `mitsuami/codeview`, which has its own [README](mitsuami/codeview/README.md).
 * **Upstream merges stay easy.** Upstream releases are merged into this branch regularly. Upstream's Avalonia app and workflows are left as they are.
 
 The port keeps its preferences in a `SourceGit.Mitsuami` folder next to upstream's. On first run it starts with a copy of upstream's `preference.json` and `external_editors.json`, so both apps can be installed side by side. Port-only settings (editor mode, colorscheme, diff context…) go in `mitsuami.json` in the same folder.
@@ -31,7 +31,7 @@ Pre-built packages are published as the [`edge`](https://github.com/Roboport-Tec
 
 ### Building it
 
-The port builds against sibling checkouts of [mitsuami](https://github.com/Roboport-Tecnologia/mitsuami), [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia), [mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras) and [bemtvi](https://github.com/bemtvi/bemtvi), placed next to this repository:
+The port builds against sibling checkouts of [mitsuami](https://github.com/Roboport-Tecnologia/mitsuami) (branch `c-api`), [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia), [mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras) (branch `c-header`) and [bemtvi](https://github.com/bemtvi/bemtvi) (branch `mimi-editor-extension`), placed next to this repository:
 
 ```
 work/
@@ -42,14 +42,25 @@ work/
 └── bemtvi/
 ```
 
-With the .NET 10 SDK and Rust installed (`rustup` picks the toolchain pinned in `mitsuami/codeview/rust-toolchain.toml`), this builds the code view's native library and runs the port:
+The app's native library is its own libmitsuami (`mitsuami/codeview`): mitsuami's C API with the platform's extensions, extras and bemtvi's editor in one library, as an extension has to be in mitsuami's. With the .NET 10 SDK and Rust installed (`rustup` picks the toolchain pinned in `mitsuami/codeview/rust-toolchain.toml`), this builds it and runs the port:
 
 ```sh
 ./mitsuami/codeview/run-port.sh [repository]     # Linux / macOS
 .\mitsuami\codeview\run-port.ps1 [repository]    # Windows
 ```
 
-`./mitsuami/codeview/test.sh` runs the port's tests (Lua plugin specs, the C ABI, and the C# views against real git) without opening a window.
+`./mitsuami/codeview/test.sh` runs the port's tests (the Lua plugin specs, and the C# views with the real editor and real git, on a private Broadway display) without opening a window on the desktop.
+
+The editor's C# bindings (`mitsuami/Interop/MimiBtvEditor.g.cs`) are generated from bemtvi's registry fragment by mitsuamia's generator, and committed. After the extension changes:
+
+```sh
+cd mitsuami
+dotnet run --project ../../mitsuamia/gen/Mitsuamia.Generator -- \
+    ../../bemtvi/crates/bemtvi-mitsuami-ffi/registry/mimi_btv_editor.xml \
+    --namespace SourceGit.Interop --out Interop
+```
+
+`mitsuami/Interop/Editor.cs` puts them on mitsuamia's nodes, events and tasks.
 
 ## Screenshots
 

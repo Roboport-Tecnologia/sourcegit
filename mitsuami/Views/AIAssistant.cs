@@ -39,7 +39,7 @@ namespace SourceGit.Views
                 return;
             }
             var buttons = services.Select(s => s.Name).Append(Popups.ButtonText("Cancel")).ToList();
-            var chosen = await Dialogs.Alert(App.MainWindow, App.Text("AIAssistant"), "", buttons);
+            var chosen = await Dialogs.AlertAsync(App.Text("AIAssistant"), "", AlertStyle.Info, buttons.Select(b => (AlertButton)b).ToList(), App.MainWindow);
             if (chosen >= 0 && chosen < services.Count)
                 Show(repo, services[chosen], changes);
         }
@@ -48,25 +48,26 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.AIAssistant(repo, service, changes);
             var title = App.Text("AIAssistant");
-            var sheet = Shown = new Window(App.MainWindow, title, 520, 400);
+            var sheet = Shown = new Window(title, new Size(520, 400));
             sheet.Closed += () =>
             {
                 Shown = null;
                 vm.Cancel();
             };
+            sheet.ShowModal(App.MainWindow);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
-            column.Add(new Text(title) { Style = TextStyle.Headline });
-            var answer = new TextArea { ReadOnly = true, FollowsEnd = true, AccessibleName = title };
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
+            var answer = new TextArea { IsReadOnly = true, FollowsEnd = true, AccessibleName = title };
             answer.Grow = 1;
             answer.MinHeight = 0;
-            Bind.OneWay(vm, nameof(vm.Text), () => vm.Text, text => answer.Value = text ?? "", owner: answer);
+            Bind.OneWay(vm, nameof(vm.Text), () => vm.Text, text => answer.Text = text ?? "", owner: answer);
             column.Add(answer);
 
             var buttons = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            buttons.Add(new Text(Popups.ButtonText("AIAssistant.Model")));
-            var model = new Select(App.Text("AIAssistant.Model")) { MinWidth = 0 };
+            buttons.Add(new TextBlock(Popups.ButtonText("AIAssistant.Model")));
+            var model = new Select { Label = App.Text("AIAssistant.Model"), MinWidth = 0 };
             model.Grow = 1;
             // The view model fetches the models on its first run, and asks
             // again when another is picked.
@@ -78,28 +79,28 @@ namespace SourceGit.Views
             }
             Bind.OneWay(vm, nameof(vm.AvailableModels), () => vm.AvailableModels, _ => ShowModels(), owner: model);
             Bind.OneWay(vm, nameof(vm.SelectedModel), () => vm.SelectedModel, _ => ShowModels(), owner: model);
-            model.Changed += i =>
+            model.SelectionChanged += i =>
             {
                 if (vm.AvailableModels is { } models && i < models.Count && models[i] != vm.SelectedModel)
                     vm.SelectedModel = models[i];
             };
             buttons.Add(model);
-            var spinner = new Spinner();
+            var spinner = new Spinner { IsRunning = true };
             buttons.Add(spinner);
             var use = new Button(Popups.ButtonText("AIAssistant.Use")) { Role = ButtonRole.Default };
-            use.Click += () =>
+            use.Clicked += () =>
             {
                 if (!string.IsNullOrEmpty(vm.Response))
                     vm.Use(vm.Response);
-                sheet.Destroy();
+                sheet.Close();
             };
             buttons.Add(use);
             var again = new Button(Popups.ButtonText("AIAssistant.Regen"));
-            again.Click += () => _ = vm.GenAsync();
+            again.Clicked += () => _ = vm.GenAsync();
             buttons.Add(again);
             Bind.OneWay(vm, nameof(vm.IsGenerating), () => vm.IsGenerating, busy =>
             {
-                spinner.IsVisible = busy;
+                spinner.IsHidden = !busy;
                 again.IsEnabled = !busy;
             }, owner: buttons);
             Bind.OneWay(vm, nameof(vm.Response), () => vm.Response, response => use.IsEnabled = !string.IsNullOrEmpty(response), owner: use);

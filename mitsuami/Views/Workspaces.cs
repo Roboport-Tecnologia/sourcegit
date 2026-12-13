@@ -29,22 +29,23 @@ namespace SourceGit.Views
             foreach (var workspace in ViewModels.Preferences.Instance.Workspaces)
             {
                 var name = string.IsNullOrEmpty(workspace.Name) ? "—" : workspace.Name;
-                menu.Add(new MenuItem(name, () => launcher.SwitchWorkspace(workspace)) { Checked = workspace.IsActive, Radio = true });
+                menu.Add(new MenuItem(name, () => launcher.SwitchWorkspace(workspace)) { IsChecked = workspace.IsActive, IsRadio = true });
             }
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("Workspace.Configure"), Configure));
             return menu;
         }
 
         /// <summary>A workspace's colour, from upstream's ARGB.</summary>
         public static Color ColorOf(ViewModels.Workspace workspace) =>
-            Color.Rgba((byte)(workspace.Color >> 16), (byte)(workspace.Color >> 8), (byte)workspace.Color);
+            Color.FromRgb((byte)(workspace.Color >> 16), (byte)(workspace.Color >> 8), (byte)workspace.Color);
 
         /// <summary>Upstream's workspace icon in the workspace's colour.</summary>
-        public static Icon IconOf(ViewModels.Workspace workspace, float size = 14)
+        public static SymbolIcon IconOf(ViewModels.Workspace workspace, float size = 14)
         {
-            var icon = new Icon(Icons.Get("Workspace")) { Size = size, Color = ColorOf(workspace) };
-            Bind.OneWay(workspace, nameof(workspace.Color), () => workspace.Color, _ => icon.Color = ColorOf(workspace), owner: icon);
+            var icon = Icons.Symbol("Workspace");
+            icon.IconSize = size;
+            Bind.OneWay(workspace, nameof(workspace.Color), () => workspace.Color, _ => icon.TextColor = ColorOf(workspace), owner: icon);
             return icon;
         }
 
@@ -61,22 +62,22 @@ namespace SourceGit.Views
                 return;
             var vm = new ViewModels.ConfigureWorkspace();
             var title = App.Text("ConfigureWorkspace");
-            var sheet = Shown = new Window(App.MainWindow, title, 494);
+            var sheet = Shown = new Window(title, new Size(494, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(App.MainWindow);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
             var body = new Row { Gap = Spacing.Lg, AlignItems = Align.Stretch };
             body.MinHeight = 340;
 
             var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs };
             left.Width = 200;
             left.Shrink = 0;
-            var keys = new System.Runtime.CompilerServices.ConditionalWeakTable<ViewModels.Workspace, string>();
-            var next = 0;
-            var list = new ListView<ViewModels.Workspace>(w => keys.GetValue(w, _ => (++next).ToString()), Row, itemAnimations: false)
+            // Rows are kept per workspace object, as before.
+            var list = new ListView<ViewModels.Workspace>(Row)
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 26,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = vm.Workspaces.ToList(),
             };
             list.Grow = 1;
@@ -86,21 +87,21 @@ namespace SourceGit.Views
             var buttons = new Row { AlignItems = Align.Center, Gap = Metrics.ButtonGap };
             var add = Settings.Small("Plus", "Add");
             add.IsEnabled = true;
-            add.Click += vm.Add;
+            add.Clicked += vm.Add;
             buttons.Add(add);
             var remove = Settings.Small("Minus", "Remove");
-            remove.Click += vm.Delete;
+            remove.Clicked += vm.Delete;
             buttons.Add(remove);
             var gap = new Row();
             gap.Grow = 1;
             buttons.Add(gap);
             var up = Settings.Small("Up", "Move Up");
             up.IsEnabled = true;
-            up.Click += vm.MoveSelectedUp;
+            up.Clicked += vm.MoveSelectedUp;
             buttons.Add(up);
             var down = Settings.Small("Down", "Move Down");
             down.IsEnabled = true;
-            down.Click += vm.MoveSelectedDown;
+            down.Clicked += vm.MoveSelectedDown;
             buttons.Add(down);
             left.Add(buttons);
             body.Add(left);
@@ -111,7 +112,7 @@ namespace SourceGit.Views
             body.Add(right);
             column.Add(body);
 
-            var footer = new Row { Justify = Justify.End };
+            var footer = new Row { JustifyContent = Justify.End };
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Default };
             footer.Add(close);
             column.Add(footer);
@@ -134,27 +135,22 @@ namespace SourceGit.Views
                 shown = workspace != null ? Detail(sheet, workspace) : null;
                 if (shown != null)
                     right.Add(shown);
-                up.IsVisible = down.IsVisible = workspace != null;
+                up.IsHidden = down.IsHidden = workspace == null;
                 if (workspace != null && list.SelectedItem != workspace)
                     list.SelectedItems = [workspace];
             }, owner: sheet);
             Bind.OneWay(vm, nameof(vm.CanDeleteSelected), () => vm.CanDeleteSelected, can => remove.IsEnabled = can, owner: sheet);
 
-            // Upstream saves the preferences as its window closes. `Closed`
-            // is the user's closing (Escape), not the Close button's.
-            void Done()
+            // Upstream saves the preferences as its window closes: the
+            // user's closing (Escape) or the Close button's, both `Closed`.
+            sheet.Closed += () =>
             {
                 vm.Workspaces.CollectionChanged -= Changed;
                 ViewModels.Preferences.Instance.Save();
                 AppMenu.Refresh();
                 Shown = null;
-            }
-            sheet.Closed += Done;
-            close.Click += () =>
-            {
-                sheet.Destroy();
-                Done();
             };
+            close.Clicked += sheet.Close;
         }
 
         /// <summary>Upstream's row: the workspace's icon in its colour, its
@@ -163,14 +159,15 @@ namespace SourceGit.Views
         {
             var row = new Mitsuamia.Row { Gap = Metrics.RowGap, AlignItems = Align.Center, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
             row.Add(IconOf(workspace));
-            var name = new Text { MaxLines = 1 };
+            var name = new TextBlock { MaxLines = 1 };
             name.Grow = 1;
             name.Shrink = 1;
             name.MinWidth = 0;
-            Bind.OneWay(workspace, nameof(workspace.Name), () => workspace.Name, v => name.Value = v ?? "", owner: name);
+            Bind.OneWay(workspace, nameof(workspace.Name), () => workspace.Name, v => name.Text = v ?? "", owner: name);
             row.Add(name);
-            var check = new Icon(Icons.Get("Check")) { Size = 12 };
-            Bind.OneWay(workspace, nameof(workspace.IsActive), () => workspace.IsActive, active => check.IsVisible = active, owner: check);
+            var check = Icons.Symbol("Check");
+            check.IconSize = 12;
+            Bind.OneWay(workspace, nameof(workspace.IsActive), () => workspace.IsActive, active => check.IsHidden = !active, owner: check);
             row.Add(check);
             return row;
         }
@@ -182,24 +179,25 @@ namespace SourceGit.Views
             var form = new Column { Gap = Spacing.Md, AlignItems = Align.Stretch };
 
             var name = new TextInput();
-            Bind.Value(name, workspace, nameof(workspace.Name), () => workspace.Name, v =>
+            name.Bind(TextInput.TextProperty, workspace, () => workspace.Name ?? "", v =>
             {
                 workspace.Name = v;
                 AppMenu.Refresh();
-            });
+            }, nameof(workspace.Name));
             form.Add(Settings.Stacked(App.Text("ConfigureWorkspace.Name"), name));
 
             var folder = new Mitsuamia.Row { Gap = Metrics.ControlGap, AlignItems = Align.Center };
             var path = new TextInput();
             path.Grow = 1;
             path.MinWidth = 0;
-            Bind.Value(path, workspace, nameof(workspace.DefaultCloneDir), () => workspace.DefaultCloneDir, v => workspace.DefaultCloneDir = v);
+            path.Bind(TextInput.TextProperty, workspace, () => workspace.DefaultCloneDir ?? "", v => workspace.DefaultCloneDir = v,
+                nameof(workspace.DefaultCloneDir));
             folder.Add(path);
             // As the other path fields' buttons.
             var browse = new Button("…") { ToolTip = App.Text("Preferences.Git.DefaultCloneDir") };
-            browse.Click += async () =>
+            browse.Clicked += async () =>
             {
-                if (await Dialogs.OpenFolder(sheet, startFolder: workspace.DefaultCloneDir ?? "") is { } picked)
+                if (await Dialogs.OpenFolderAsync(startFolder: workspace.DefaultCloneDir ?? "", owner: sheet) is { } picked)
                     workspace.DefaultCloneDir = picked;
             };
             folder.Add(browse);
@@ -207,15 +205,15 @@ namespace SourceGit.Views
 
             // The platform's colour well, where upstream draws a grid of
             // Fluent's swatches.
-            var color = new ColorWell(App.Text("ConfigureWorkspace.Color"));
-            Bind.OneWay(workspace, nameof(workspace.Color), () => workspace.Color, _ => color.Value = ColorOf(workspace), owner: color);
-            color.Changed += c => workspace.Color = 0xFF000000u | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
+            var color = new ColorWell { Label = App.Text("ConfigureWorkspace.Color") };
+            Bind.OneWay(workspace, nameof(workspace.Color), () => workspace.Color, _ => color.Color = ColorOf(workspace), owner: color);
+            color.ColorChanged += c => workspace.Color = 0xFF000000u | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
             var colorRow = new Mitsuamia.Row { AlignItems = Align.Center };
             colorRow.Add(color);
             form.Add(Settings.Stacked(App.Text("ConfigureWorkspace.Color"), colorRow));
 
-            var restore = new Checkbox(App.Text("ConfigureWorkspace.Restore"));
-            Bind.Checked(restore, workspace, nameof(workspace.RestoreOnStartup), () => workspace.RestoreOnStartup, v => workspace.RestoreOnStartup = v);
+            var restore = new CheckBox(App.Text("ConfigureWorkspace.Restore"));
+            restore.Bind(CheckBox.IsCheckedProperty, workspace, () => workspace.RestoreOnStartup, v => workspace.RestoreOnStartup = v);
             form.Add(restore);
             return form;
         }

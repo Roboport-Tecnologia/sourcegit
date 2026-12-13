@@ -27,7 +27,7 @@ namespace SourceGit.Views
             if (s_shown != null)
                 return;
             var pref = ViewModels.Preferences.Instance;
-            var window = s_shown = new Window(App.Text("Preferences"), 720);
+            var window = s_shown = new Window(App.Text("Preferences"), new Size(720, 0), WindowSizing.FollowContentHeight);
             var git = new GitConfig(pref.IsGitConfigured() ? new Commands.Config(null).ReadAll() : new());
             window.Closed += () =>
             {
@@ -184,16 +184,16 @@ namespace SourceGit.Views
             slider.Value = value;
             slider.Grow = 1;
             row.Add(slider);
-            var shown = new Row { Justify = Justify.End };
+            var shown = new Row { JustifyContent = Justify.End };
             shown.Width = 56;
             shown.Shrink = 0;
-            var text = new Text(value.ToString());
+            var text = new TextBlock(value.ToString());
             shown.Add(text);
             row.Add(shown);
-            slider.Changed += v =>
+            slider.NumberChanged += v =>
             {
                 v = Math.Round(v);
-                text.Value = v.ToString();
+                text.Text = v.ToString();
                 set(v);
             };
             return row;
@@ -217,11 +217,11 @@ namespace SourceGit.Views
                 "Keys are commands until you press i to type, and you select text first, then act on it. For people who use Helix.",
             };
             var mode = Math.Max(modes.IndexOf(port.EditorMode), 0);
-            var modeNote = new Text(modeNotes[mode]) { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
+            var modeNote = new TextBlock(modeNotes[mode]) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
             page.Add(Field("Mode", Leading(Choice("Mode", modeNames, mode, i =>
             {
                 port.EditorMode = modes[i];
-                modeNote.Value = modeNotes[i];
+                modeNote.Text = modeNotes[i];
                 CodeView.SettingsChanged();
             }))));
             page.Add(Field("", modeNote));
@@ -247,12 +247,12 @@ namespace SourceGit.Views
                 port.EditorColorscheme = schemes[i];
                 CodeView.SettingsChanged();
             }))));
-            var tabWidth = new NumberInput("Tab Width");
+            var tabWidth = new NumberInput { Label = "Tab Width" };
             tabWidth.SetRange(1, 16);
             tabWidth.Value = pref.EditorTabWidth;
-            tabWidth.Changed += v =>
+            tabWidth.NumberChanged += v =>
             {
-                pref.EditorTabWidth = v;
+                pref.EditorTabWidth = (int)v;
                 CodeView.SettingsChanged();
             };
             page.Add(Field("Tab Width", Leading(tabWidth)));
@@ -266,7 +266,7 @@ namespace SourceGit.Views
                 port.EditorInstallGrammars = v;
                 CodeView.SettingsChanged();
             })));
-            page.Add(Field("", new Text("Downloads a language's grammar and builds it the first time a file in it shows, and a compiler the first time of all. Languages you already have keep their colors with this off.") { Style = TextStyle.Caption, Color = Color.SecondaryLabel }));
+            page.Add(Field("", new TextBlock("Downloads a language's grammar and builds it the first time a file in it shows, and a compiler the first time of all. Languages you already have keep their colors with this off.") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel }));
             return page;
         }
 
@@ -285,9 +285,15 @@ namespace SourceGit.Views
             void ShowVersion()
             {
                 Empty(version);
-                version.Add(new Text(Native.OS.GitVersionString ?? "") { Selectable = true });
+                version.Add(new TextBlock(Native.OS.GitVersionString ?? "") { IsSelectable = true });
                 if (!string.IsNullOrEmpty(Native.OS.GitVersionString) && Native.OS.GitVersion < Models.GitVersions.MINIMAL)
-                    version.Add(new Icon(Icons.Get("Error")) { Size = 14, Color = Color.Error, ToolTip = App.Text("Preferences.Git.Invalid") });
+                {
+                    var invalid = Icons.Symbol("Error");
+                    invalid.IconSize = 14;
+                    invalid.TextColor = SemanticColor.Error;
+                    invalid.ToolTip = App.Text("Preferences.Git.Invalid");
+                    version.Add(invalid);
+                }
             }
             ShowVersion();
             // Setting the path reads the version of the git there.
@@ -309,7 +315,7 @@ namespace SourceGit.Views
                 page.Add(Field("", Check(App.Text("Preferences.Git.UseLibsecret"), pref.UseLibsecretInsteadOfGCM, v => pref.UseLibsecretInsteadOfGCM = v)));
             page.Add(Field("", Check(App.Text("Preferences.Git.UseStashAndReapplyByDefault"), pref.UseStashAndReapplyByDefault, v => pref.UseStashAndReapplyByDefault = v)));
             var fetch = new Row { Gap = Metrics.ControlGap, AlignItems = Align.Center };
-            var interval = new NumberInput(App.Text("Configure.Git.AutoFetch")) { IsEnabled = pref.EnableAutoFetch };
+            var interval = new NumberInput { Label = App.Text("Configure.Git.AutoFetch"), IsEnabled = pref.EnableAutoFetch };
             fetch.Add(Check(App.Text("Configure.Git.AutoFetch"), pref.EnableAutoFetch, v =>
             {
                 pref.EnableAutoFetch = v;
@@ -317,9 +323,9 @@ namespace SourceGit.Views
             }));
             interval.SetRange(1, 60);
             interval.Value = pref.AutoFetchInterval;
-            interval.Changed += v => pref.AutoFetchInterval = v;
+            interval.NumberChanged += v => pref.AutoFetchInterval = (int)v;
             fetch.Add(interval);
-            fetch.Add(new Text(App.Text("Configure.Git.AutoFetchIntervalSuffix")));
+            fetch.Add(new TextBlock(App.Text("Configure.Git.AutoFetchIntervalSuffix")));
             page.Add(Field("", fetch));
             return page;
         }
@@ -420,9 +426,9 @@ namespace SourceGit.Views
             serverText.Grow = 1;
             server.Add(serverText);
             var key = new Button(App.Text("Preferences.AI.ApiKey").Trim());
-            void ShowKey() => key.Icon = Icons.Get(service.HasValidApiKey ? "Edit" : "Plus", 12);
+            void ShowKey() => key.SetIcon(Icons.Get(service.HasValidApiKey ? "Edit" : "Plus", 12));
             Bind.OneWay(service, nameof(service.HasValidApiKey), () => service.HasValidApiKey, _ => ShowKey(), owner: key);
-            key.Click += () => EditApiKey(service, ShowKey);
+            key.Clicked += () => EditApiKey(service, ShowKey);
             server.Add(key);
             column.Add(Stacked(App.Text("Preferences.AI.Server"), server));
             var modelColumn = Stacked(App.Text("Preferences.AI.Model"), TextValue(service.Model, v => service.Model = v));
@@ -450,7 +456,7 @@ namespace SourceGit.Views
             }
             catch (Exception ex)
             {
-                _ = Dialogs.Alert(Over(), ex.Message, "", [Popups.ButtonText("Sure")]);
+                _ = Dialogs.AlertAsync(ex.Message, "", AlertStyle.Info, [Popups.ButtonText("Sure")], Over());
             }
         }
 
@@ -471,38 +477,42 @@ namespace SourceGit.Views
             }
             catch (Exception ex)
             {
-                _ = Dialogs.Alert(Over(), ex.Message, "", [Popups.ButtonText("Sure")]);
+                _ = Dialogs.AlertAsync(ex.Message, "", AlertStyle.Info, [Popups.ButtonText("Sure")], Over());
                 return;
             }
 
             var title = App.Text("EditApiKey");
-            var sheet = new Window(Over(), title, 512);
+            var sheet = new Window(title, new Size(512, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(Over());
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
-            column.Add(Field(App.Text("EditApiKey.Server"), new TextInput { Value = edit.Service, ReadOnly = true }));
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
+            column.Add(Field(App.Text("EditApiKey.Server"), new TextInput { Text = edit.Service ?? "", IsReadOnly = true }));
             // Upstream's names, which it doesn't translate.
             column.Add(Field(App.Text("EditApiKey.Storage"), Choice(App.Text("EditApiKey.Storage"),
                 ["Environment Variable", "System Keychain", "Plain Text"], (int)edit.Storage, i => edit.Storage = (AI.ApiKeyStorage)i)));
             var variable = TextValue(edit.KeyToAccess, v => edit.KeyToAccess = v);
             var variableRow = Field(App.Text("EditApiKey.EnvironmentVariable"), variable);
             column.Add(variableRow);
-            var password = new PasswordInput { Value = edit.KeyToAccess ?? "" };
-            password.Changed += v => edit.KeyToAccess = v;
+            var password = new PasswordInput { Text = edit.KeyToAccess ?? "" };
+            password.TextChanged += v => edit.KeyToAccess = v;
             var passwordRow = Field(App.Text("EditApiKey.ApiKey"), password);
             column.Add(passwordRow);
             var invalid = new Row { Gap = Spacing.Sm, AlignItems = Align.Center };
-            invalid.Add(new Icon(Icons.Get("Error")) { Size = 12, Color = Color.Warning });
-            var invalidText = new Text(App.Text("EditApiKey.InvalidStorage")) { Color = Color.SecondaryLabel };
+            var warning = Icons.Symbol("Error");
+            warning.IconSize = 12;
+            warning.TextColor = SemanticColor.Warning;
+            invalid.Add(warning);
+            var invalidText = new TextBlock(App.Text("EditApiKey.InvalidStorage")) { TextColor = SemanticColor.SecondaryLabel };
             invalidText.Shrink = 1;
             invalid.Add(invalidText);
             var invalidRow = Field("", invalid);
             column.Add(invalidRow);
 
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var cancel = new Button(Popups.ButtonText("Cancel"));
-            cancel.Click += sheet.Destroy;
+            cancel.Clicked += sheet.Close;
             var sure = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
-            sure.Click += () =>
+            sure.Clicked += () =>
             {
                 if (!edit.IsValidStorage)
                     return;
@@ -518,24 +528,24 @@ namespace SourceGit.Views
                 }
                 catch (Exception ex)
                 {
-                    _ = Dialogs.Alert(sheet, ex.Message, "", [Popups.ButtonText("Sure")]);
+                    _ = sheet.AlertAsync(ex.Message, "", AlertStyle.Info, [Popups.ButtonText("Sure")]);
                     return;
                 }
                 changed();
-                sheet.Destroy();
+                sheet.Close();
             };
             // The variable's name and the key share upstream's one field.
             Bind.OneWay(edit, nameof(edit.Storage), () => edit.Storage, storage =>
             {
                 var env = storage == AI.ApiKeyStorage.EnvironmentVariable;
-                variableRow.IsVisible = env;
-                passwordRow.IsVisible = !env;
+                variableRow.IsHidden = !env;
+                passwordRow.IsHidden = env;
                 if (env)
-                    variable.Value = edit.KeyToAccess ?? "";
+                    variable.Text = edit.KeyToAccess ?? "";
                 else
-                    password.Value = edit.KeyToAccess ?? "";
+                    password.Text = edit.KeyToAccess ?? "";
                 password.IsEnabled = sure.IsEnabled = edit.IsValidStorage;
-                invalidRow.IsVisible = !edit.IsValidStorage;
+                invalidRow.IsHidden = edit.IsValidStorage;
             }, owner: sheet);
             buttons.Add(cancel);
             buttons.Add(sure);

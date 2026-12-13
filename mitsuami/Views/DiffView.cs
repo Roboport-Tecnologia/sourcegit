@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 
 using Mitsuamia;
 
+using static SourceGit.Views.PaneGlyphs;
+
 namespace SourceGit.Views
 {
     /// <summary>
@@ -50,10 +52,10 @@ namespace SourceGit.Views
 
         private static Node Welcome()
         {
-            var column = new Column { AlignItems = Align.Center, Justify = Justify.Center, Gap = Spacing.Lg };
+            var column = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center, Gap = Spacing.Lg };
             column.Grow = 1;
-            column.Add(new Icon(Icons.Get("Diff")) { Size = 64, Color = Color.SecondaryLabel });
-            column.Add(new Text(App.Text("Diff.Welcome")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+            column.Add(Glyph(Icons.Get("Diff"), 64, SemanticColor.SecondaryLabel));
+            column.Add(new TextBlock(App.Text("Diff.Welcome")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
             return column;
         }
 
@@ -62,29 +64,29 @@ namespace SourceGit.Views
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs };
             column.Grow = 1;
             column.MinHeight = 0;
-            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Thickness(Spacing.Xs, Spacing.Xs) };
+            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Edges(Spacing.Xs, Spacing.Xs) };
             // The file it's now: a rename's title is its old path, an
             // arrow, then its new one.
             header.Add(FileIcons.File(context.Title.Split(" → ")[^1]));
-            var title = new Text(context.Title) { Style = TextStyle.Caption, MaxLines = 1, ToolTip = context.Title };
+            var title = new TextBlock(context.Title) { TextStyle = TextStyle.Caption, MaxLines = 1, ToolTip = context.Title };
             title.Grow = 1;
             title.Shrink = 1;
             title.MinWidth = 0;
             header.Add(title);
             if (context.OldMode != context.NewMode && context.OldMode != 0 && context.NewMode != 0)
-                header.Add(new Text($"{Convert.ToString(context.OldMode, 8)} → {Convert.ToString(context.NewMode, 8)}") { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                header.Add(new TextBlock($"{Convert.ToString(context.OldMode, 8)} → {Convert.ToString(context.NewMode, 8)}") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             var merger = new Button(App.Text("Diff.UseMerger"))
             {
-                Icon = Icons.Get("OpenWith", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.UseMerger"),
             };
-            merger.Click += context.OpenExternalMergeTool;
+            merger.SetIcon(Icons.Get("OpenWith", 12));
+            merger.Clicked += context.OpenExternalMergeTool;
             if (repo != null)
                 ApplyWhatThePluginAsks(context, pane, repo, header);
             var layout = Toolbar(pane);
-            Bind.OneWay(context, nameof(context.IsTextDiff), () => context.IsTextDiff, text => layout.IsVisible = text, owner: layout);
+            Bind.OneWay(context, nameof(context.IsTextDiff), () => context.IsTextDiff, text => layout.IsHidden = !text, owner: layout);
             header.Add(layout);
             header.Add(IgnoreWhitespace(context));
             header.Add(merger);
@@ -103,7 +105,7 @@ namespace SourceGit.Views
                 {
                     shown?.Destroy();
                     shown = null;
-                    body.IsVisible = false;
+                    body.IsHidden = true;
                     var actions = repo == null ? [] : LineActions(text.Option);
                     pane.Code().ShowDiff(context.Title.Split(" → ")[^1], text.Data, actions, rememberPlaces ? text.Option.ToString() : null);
                     return;
@@ -112,7 +114,7 @@ namespace SourceGit.Views
                 if (content == null && pane.ShowsCode)
                     return;
                 pane.HideCode();
-                body.IsVisible = true;
+                body.IsHidden = false;
                 shown?.Destroy();
                 shown = Content(content);
                 body.Add(shown);
@@ -150,7 +152,7 @@ namespace SourceGit.Views
                     chunk["is_old"]?.GetValue<bool>() ?? false);
             }
             pane.PluginEvent += Heard;
-            owner.Forgotten += () => pane.PluginEvent -= Heard;
+            owner.Destroyed += () => pane.PluginEvent -= Heard;
         }
 
         private static async Task ApplyToRepository(ViewModels.Repository repo, Models.DiffOption option, Models.TextDiff diff,
@@ -207,19 +209,19 @@ namespace SourceGit.Views
             Button Go(string text, string icon, string where)
             {
                 var button = IconButton(text, icon);
-                button.Click += () => pane.Showing?.GoToChange(where);
+                button.Clicked += () => pane.Showing?.GoToChange(where);
                 return button;
             }
-            var position = new Text("-/-") { Style = TextStyle.Caption, MaxLines = 1 };
+            var position = new TextBlock("-/-") { TextStyle = TextStyle.Caption, MaxLines = 1 };
             void Heard(string name, string json)
             {
                 if (name != "change_position" || JsonNode.Parse(json) is not { } at)
                     return;
                 var index = at["at"]?.GetValue<int>() ?? 0;
-                position.Value = $"{(index == 0 ? "-" : index.ToString())}/{at["total"]?.GetValue<int>() ?? 0}";
+                position.Text = $"{(index == 0 ? "-" : index.ToString())}/{at["total"]?.GetValue<int>() ?? 0}";
             }
             pane.PluginEvent += Heard;
-            row.Forgotten += () => pane.PluginEvent -= Heard;
+            row.Destroyed += () => pane.PluginEvent -= Heard;
             row.Add(Go("Diff.First", "Top", "first"));
             row.Add(Go("Diff.Prev", "Up", "prev"));
             row.Add(position);
@@ -233,20 +235,20 @@ namespace SourceGit.Views
                 more.IsEnabled = !port.EditorDiffAllLines;
                 fewer.IsEnabled = !port.EditorDiffAllLines && port.EditorDiffContext > PortSettings.MinDiffContext;
             }
-            more.Click += () =>
+            more.Clicked += () =>
             {
                 port.EditorDiffContext++;
                 Enable();
                 CodeView.SettingsChanged();
             };
-            fewer.Click += () =>
+            fewer.Clicked += () =>
             {
                 port.EditorDiffContext = Math.Max(PortSettings.MinDiffContext, port.EditorDiffContext - 1);
                 Enable();
                 CodeView.SettingsChanged();
             };
             var all = IconToggle("Diff.VisualLines.All", "Lines.All", port.EditorDiffAllLines);
-            all.Changed += on =>
+            all.Toggled += on =>
             {
                 port.EditorDiffAllLines = on;
                 Enable();
@@ -260,7 +262,7 @@ namespace SourceGit.Views
             ToggleButton Pref(string text, string icon, bool on, Action<bool> set)
             {
                 var toggle = IconToggle(text, icon, on);
-                toggle.Changed += value =>
+                toggle.Toggled += value =>
                 {
                     set(value);
                     CodeView.SettingsChanged();
@@ -269,13 +271,13 @@ namespace SourceGit.Views
             }
             row.Add(Pref("Diff.SyntaxHighlight", "SyntaxHighlight", pref.UseSyntaxHighlighting, v => pref.UseSyntaxHighlighting = v));
             var wrap = Pref("Diff.ToggleWordWrap", "WordWrap", pref.EnableDiffViewWordWrap, v => pref.EnableDiffViewWordWrap = v);
-            wrap.IsVisible = !pref.UseSideBySideDiff;
+            wrap.IsHidden = pref.UseSideBySideDiff;
             row.Add(wrap);
             row.Add(Pref("Diff.ShowHiddenSymbols", "HiddenSymbol", pref.ShowHiddenSymbolsInDiffView, v => pref.ShowHiddenSymbolsInDiffView = v));
             row.Add(Pref("Diff.SideBySide", "Layout", pref.UseSideBySideDiff, v =>
             {
                 pref.UseSideBySideDiff = v;
-                wrap.IsVisible = !v;
+                wrap.IsHidden = v;
             }));
             return row;
         }
@@ -286,36 +288,44 @@ namespace SourceGit.Views
         {
             var pref = ViewModels.Preferences.Instance;
             var toggle = IconToggle("Diff.IgnoreWhitespace", "Whitespace", pref.IgnoreWhitespaceChangesInDiff);
-            toggle.Changed += on =>
+            toggle.Toggled += on =>
             {
                 pref.IgnoreWhitespaceChangesInDiff = on;
                 context.CheckSettings();
             };
             Bind.OneWay(context, nameof(context.IsIgnoreWhitespaceVisible), () => context.IsIgnoreWhitespaceVisible,
-                visible => toggle.IsVisible = visible, owner: toggle);
+                visible => toggle.IsHidden = !visible, owner: toggle);
             return toggle;
         }
 
-        private static Button IconButton(string text, string icon) => new(App.Text(text))
+        private static Button IconButton(string text, string icon)
         {
-            Icon = Icons.Get(icon, 12),
-            IconOnly = true,
-            Style = ButtonStyle.Borderless,
-            ToolTip = App.Text(text),
-        };
+            var button = new Button(App.Text(text))
+            {
+                IsIconOnly = true,
+                Style = ButtonStyle.Borderless,
+                ToolTip = App.Text(text),
+            };
+            button.SetIcon(Icons.Get(icon, 12));
+            return button;
+        }
 
-        private static ToggleButton IconToggle(string text, string icon, bool on) => new(App.Text(text))
+        private static ToggleButton IconToggle(string text, string icon, bool on)
         {
-            Icon = Icons.Get(icon, 12),
-            IconOnly = true,
-            Style = ButtonStyle.Borderless,
-            ToolTip = App.Text(text),
-            IsChecked = on,
-        };
+            var button = new ToggleButton(App.Text(text))
+            {
+                IsIconOnly = true,
+                Style = ButtonStyle.Borderless,
+                ToolTip = App.Text(text),
+                IsChecked = on,
+            };
+            button.SetIcon(Icons.Get(icon, 12));
+            return button;
+        }
 
         private static Node Content(object content)
         {
-            var column = new Column { AlignItems = Align.Center, Justify = Justify.Center, Gap = Spacing.Md };
+            var column = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center, Gap = Spacing.Md };
             column.Grow = 1;
             column.MinHeight = 0;
             switch (content)
@@ -323,47 +333,47 @@ namespace SourceGit.Views
                 case Models.ImageDiff image:
                     return Images(image);
                 case Models.BinaryDiff binary:
-                    column.Add(new Text(App.Text("Diff.Binary")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                    column.Add(new Icon(Icons.Get("Binary")) { Size = 64, Color = Color.SecondaryLabel });
+                    column.Add(new TextBlock(App.Text("Diff.Binary")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("Binary"), 64, SemanticColor.SecondaryLabel));
                     column.Add(Sizes(binary.OldSize, binary.NewSize));
                     break;
                 case Models.LFSDiff lfs:
-                    column.Add(new Text(App.Text("Diff.LFS")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                    column.Add(new Icon(Icons.Get("LFS")) { Size = 64, Color = Color.SecondaryLabel });
+                    column.Add(new TextBlock(App.Text("Diff.LFS")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("LFS"), 64, SemanticColor.SecondaryLabel));
                     column.Add(Sizes(lfs.Old.Size, lfs.New.Size));
                     break;
                 case Models.SubmoduleDiff submodule:
-                    column.Justify = Justify.Start;
+                    column.JustifyContent = Justify.Start;
                     column.AlignItems = Align.Stretch;
                     column.Padding = Spacing.Md;
-                    column.Add(new Text(App.Text("Diff.Submodule")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(new TextBlock(App.Text("Diff.Submodule")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     if (submodule.New == null)
-                        column.Add(new Text(App.Text("Diff.Submodule.Deleted")) { Weight = FontWeight.Bold, Color = Color.Error });
+                        column.Add(new TextBlock(App.Text("Diff.Submodule.Deleted")) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.Error });
                     if (submodule.Old != null)
                         column.Add(Commit(App.Text("Diff.Old"), submodule.Old));
                     if (submodule.New != null)
                         column.Add(Commit(App.Text("Diff.New"), submodule.New));
                     break;
                 case Models.NoOrEOLChange:
-                    column.Add(new Icon(Icons.Get("Check")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("Diff.NoChange")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("Check"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("Diff.NoChange")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     break;
                 case null:
-                    column.Add(new Spinner());
+                    column.Add(new Spinner { IsRunning = true });
                     break;
                 case Models.EmptyFile:
-                    column.Add(new Icon(Icons.Get("File.Empty")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("Diff.EmptyFile")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("File.Empty"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("Diff.EmptyFile")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     break;
                 // Its sizes; upstream's tab with the images waits.
                 case ViewModels.LFSImageDiff lfsImage:
-                    column.Add(new Text(App.Text("Diff.LFS")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                    column.Add(new Icon(Icons.Get("LFS")) { Size = 64, Color = Color.SecondaryLabel });
+                    column.Add(new TextBlock(App.Text("Diff.LFS")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("LFS"), 64, SemanticColor.SecondaryLabel));
                     column.Add(Sizes(lfsImage.LFS.Old.Size, lfsImage.LFS.New.Size));
                     break;
                 default:
                     // On screen: thrown, it left the pane empty.
-                    column.Add(new Text($"No view for a diff's {content.GetType().Name}") { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                    column.Add(new TextBlock($"No view for a diff's {content.GetType().Name}") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                     break;
             }
             return column;
@@ -386,11 +396,11 @@ namespace SourceGit.Views
                 column.Grow = 1;
                 column.MinWidth = 0;
                 var info = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-                info.Add(new Text(label) { Style = TextStyle.Caption, Weight = FontWeight.Bold });
-                info.Add(new Text(size) { Style = TextStyle.Caption });
-                info.Add(new Text(Bytes(fileSize)) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                info.Add(new TextBlock(label) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold });
+                info.Add(new TextBlock(size) { TextStyle = TextStyle.Caption });
+                info.Add(new TextBlock(Bytes(fileSize)) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                 column.Add(info);
-                var area = new Column { AlignItems = Align.Center, Justify = Justify.Center };
+                var area = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center };
                 area.Grow = 1;
                 area.MinHeight = 0;
                 area.AlignSelf = Align.Stretch;
@@ -406,9 +416,9 @@ namespace SourceGit.Views
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs };
             foreach (var (label, size) in new[] { (App.Text("Diff.Old"), old), (App.Text("Diff.New"), now) })
             {
-                var row = new Row { AlignItems = Align.Center, Gap = Spacing.Lg, Justify = Justify.SpaceBetween };
-                row.Add(new Text(label) { Style = TextStyle.Caption, Weight = FontWeight.Bold });
-                row.Add(new Text(Bytes(size)) { Style = TextStyle.Title, Color = Color.SecondaryLabel });
+                var row = new Row { AlignItems = Align.Center, Gap = Spacing.Lg, JustifyContent = Justify.SpaceBetween };
+                row.Add(new TextBlock(label) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold });
+                row.Add(new TextBlock(Bytes(size)) { TextStyle = TextStyle.Title, TextColor = SemanticColor.SecondaryLabel });
                 column.Add(row);
             }
             return column;
@@ -417,16 +427,16 @@ namespace SourceGit.Views
         private static Node Commit(string label, Models.RevisionSubmodule revision)
         {
             var column = new Column { Gap = Spacing.Xs };
-            column.Add(new Text(label) { Style = TextStyle.Caption, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+            column.Add(new TextBlock(label) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
             if (revision.Commit is { } commit)
             {
                 var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
                 top.Add(new Avatar(16, menu: false) { User = commit.Author }.View);
-                top.Add(new Text(commit.Author.Name));
-                top.Add(new Text(commit.SHA[..10]) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0), Selectable = true });
-                top.Add(new Text(Models.DateTimeFormat.Format(commit.CommitterTime)) { Color = Color.SecondaryLabel });
+                top.Add(new TextBlock(commit.Author.Name));
+                top.Add(new TextBlock(commit.SHA[..10]) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0), IsSelectable = true });
+                top.Add(new TextBlock(Models.DateTimeFormat.Format(commit.CommitterTime)) { TextColor = SemanticColor.SecondaryLabel });
                 column.Add(top);
-                column.Add(new Text(revision.FullMessage?.Message ?? commit.Subject) { Selectable = true });
+                column.Add(new TextBlock(revision.FullMessage?.Message ?? commit.Subject) { IsSelectable = true });
             }
             return column;
         }

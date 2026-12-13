@@ -24,9 +24,9 @@ namespace SourceGit.Views
             // A width the user dragged to is kept.
             var layout = ViewModels.Preferences.Instance.Layout;
             var leftWidth = layout.WorkingCopyLeftWidth.Value;
-            var split = new Split { Position = OperatingSystem.IsWindows() && leftWidth == 300 ? 370 : leftWidth };
+            var split = new SplitView { Value = OperatingSystem.IsWindows() && leftWidth == 300 ? 370 : leftWidth };
             split.Grow = 1;
-            split.Changed += width => layout.WorkingCopyLeftWidth = new Avalonia.Controls.GridLength(width);
+            split.NumberChanged += width => layout.WorkingCopyLeftWidth = new Avalonia.Controls.GridLength(width);
             var left = Left(vm);
             left.MinWidth = 300;
             split.Add(left);
@@ -39,9 +39,9 @@ namespace SourceGit.Views
             var page = new Column { AlignItems = Align.Stretch };
             page.Grow = 1;
             page.Add(split);
-            page.OnKey(Shortcut.Of(Key.Enter).WithPrimary(), () => Commit(vm, false, false));
-            page.OnKey(Shortcut.Of(Key.Enter).WithPrimary().WithShift(), () => Commit(vm, true, false));
-            page.OnKey(Shortcut.Of(Key.Enter).WithPrimary().WithAlt(), () => Commit(vm, false, true));
+            page.OnKey(new Shortcut(Key.Enter, ShortcutModifierFlags.Primary), () => Commit(vm, false, false));
+            page.OnKey(new Shortcut(Key.Enter, ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift), () => Commit(vm, true, false));
+            page.OnKey(new Shortcut(Key.Enter, ShortcutModifierFlags.Primary | ShortcutModifierFlags.Alt), () => Commit(vm, false, true));
             // ⌘⇧S stages everything shown, ⌘⇧U unstages it, as upstream's
             // buttons' hot keys.
             page.OnKey(StageAllKey, () => _ = vm.StageChangesAsync(vm.VisibleUnstaged, null));
@@ -69,7 +69,7 @@ namespace SourceGit.Views
             var layout = prefs.Layout;
             var sidebar = SidebarToggle();
             Bind.OneWay(layout, nameof(layout.IsSidebarCollapsedInLocalChanges), () => layout.IsSidebarCollapsedInLocalChanges,
-                collapsed => sidebar.IsVisible = collapsed, owner: sidebar);
+                collapsed => sidebar.IsHidden = !collapsed, owner: sidebar);
             top.Add(sidebar);
             var filter = new SearchInput { Placeholder = App.Text("WorkingCopy.FilterChanges") };
             filter.Grow = 1;
@@ -94,20 +94,20 @@ namespace SourceGit.Views
             unstagedActions.Add(IconButton("File.Ignore", "WorkingCopy.Unstaged.ViewAssumeUnchanged", () => AssumeUnchanged.Show(vm.Repository)));
             var untracked = new ToggleButton(App.Text("WorkingCopy.IncludeUntracked"))
             {
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("WorkingCopy.IncludeUntracked"),
             };
             Bind.OneWay(vm, nameof(vm.IncludeUntracked), () => vm.IncludeUntracked, on =>
             {
                 untracked.IsChecked = on;
-                untracked.Icon = Icons.Get(on ? "Eye" : "EyeClose", 14);
+                untracked.SetIcon(Icons.Get(on ? "Eye" : "EyeClose", 14));
             }, owner: untracked);
-            untracked.Changed += on => vm.IncludeUntracked = on;
+            untracked.Toggled += on => vm.IncludeUntracked = on;
             unstagedActions.Add(untracked);
             var conflicts = IconButton("Conflict", "WorkingCopy.Conflicts.OpenExternalMergeToolAllConflicts",
                 () => _ = vm.UseExternalMergeToolAsync(null));
-            Bind.OneWay(vm, nameof(vm.HasUnsolvedConflicts), () => vm.HasUnsolvedConflicts, v => conflicts.IsVisible = v, owner: conflicts);
+            Bind.OneWay(vm, nameof(vm.HasUnsolvedConflicts), () => vm.HasUnsolvedConflicts, v => conflicts.IsHidden = !v, owner: conflicts);
             unstagedActions.Add(conflicts);
             unstagedActions.Add(IconButton("Down", "WorkingCopy.Unstaged.Stage", () => Stage(vm, unstaged)));
             unstagedActions.Add(IconButton("DoubleDown", "WorkingCopy.Unstaged.StageAll", () => _ = vm.StageChangesAsync(vm.VisibleUnstaged, null), StageAllKey));
@@ -119,7 +119,7 @@ namespace SourceGit.Views
 
             // The two lists share the height, as upstream's rows do, with
             // the platform's divider between them.
-            var lists = new Split { Orientation = Orientation.Vertical };
+            var lists = new SplitView { Orientation = Orientation.Vertical };
             lists.Grow = 1;
             lists.Add(Pane(unstagedBar, unstaged.View));
             lists.Add(Pane(stagedBar, staged.View));
@@ -128,7 +128,7 @@ namespace SourceGit.Views
             // divider is in points, and the page is built hidden.
             var gone = false;
             var halved = false;
-            lists.Forgotten += () => gone = true;
+            lists.Destroyed += () => gone = true;
             var repo = vm.Repository;
             Bind.OneWay(repo, nameof(repo.SelectedViewIndex), () => repo.SelectedViewIndex, i =>
             {
@@ -143,11 +143,11 @@ namespace SourceGit.Views
                 for (var tries = 0; tries < 100; tries++)
                 {
                     await System.Threading.Tasks.Task.Delay(50);
-                    if (gone)
+                    if (gone || lists.IsDestroyed)
                         return;
                     if (lists.Frame.Height is var height and > 0)
                     {
-                        lists.Position = Math.Floor(height / 2);
+                        lists.Value = Math.Floor(height / 2);
                         return;
                     }
                 }
@@ -176,14 +176,17 @@ namespace SourceGit.Views
         {
             var bar = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = Metrics.Bar };
             bar.Shrink = 0;
-            bar.Add(new Icon(Icons.Get("Changes")) { Size = 14, Color = Color.SecondaryLabel });
+            var changesIcon = Icons.Symbol("Changes");
+            changesIcon.IconSize = 14;
+            changesIcon.TextColor = SemanticColor.SecondaryLabel;
+            bar.Add(changesIcon);
             // One line, cut off in a narrow column so the buttons keep
             // their room.
-            var text = new Text { Weight = FontWeight.Bold, Color = Color.SecondaryLabel, MaxLines = 1 };
-            Bind.OneWay(vm, countProperty, count, c => text.Value = $"{App.Text(title)} {c}", owner: bar);
+            var text = new TextBlock { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 };
+            Bind.OneWay(vm, countProperty, count, c => text.Text = $"{App.Text(title)} {c}", owner: bar);
             bar.Add(text);
-            var spinner = new Spinner();
-            Bind.OneWay(vm, busyProperty, busy, v => spinner.IsVisible = v, owner: spinner);
+            var spinner = new Spinner { IsRunning = true };
+            Bind.OneWay(vm, busyProperty, busy, v => spinner.IsHidden = !v, owner: spinner);
             bar.Add(spinner);
             var space = new Column();
             space.Grow = 1;
@@ -224,7 +227,7 @@ namespace SourceGit.Views
             // stages or unstages; Delete and Backspace discard unstaged
             // changes; ⌘O opens a file; ⌘C and ⌘⇧C copy paths.
             ViewModels.ChangeSelection Selected() => unstaged ? vm.SelectedUnstaged : vm.SelectedStaged;
-            owner.OnKey(Shortcut.Of(' '), () =>
+            owner.OnKey(new Shortcut(' '), () =>
             {
                 if (unstaged)
                     Stage(vm, list);
@@ -238,12 +241,12 @@ namespace SourceGit.Views
                     if (vm.SelectedUnstaged is { Count: > 0 } selection)
                         vm.Discard(selection.Changes, list.NextWithoutSelection());
                 }
-                owner.OnKey(Shortcut.Of(Key.Delete), Discard);
-                owner.OnKey(Shortcut.Of(Key.Backspace), Discard);
+                owner.OnKey(new Shortcut(Key.Delete), Discard);
+                owner.OnKey(new Shortcut(Key.Backspace), Discard);
             }
-            owner.OnKey(Shortcut.Of('o').WithPrimary(), () => ChangeMenus.OpenWithDefaultEditor(vm.Repository, Selected()));
-            owner.OnKey(Shortcut.Of('c').WithPrimary(), () => ChangeMenus.CopyPaths(vm.Repository, Selected(), false));
-            owner.OnKey(Shortcut.Of('c').WithPrimary().WithShift(), () => ChangeMenus.CopyPaths(vm.Repository, Selected(), true));
+            owner.OnKey(new Shortcut('o', ShortcutModifierFlags.Primary), () => ChangeMenus.OpenWithDefaultEditor(vm.Repository, Selected()));
+            owner.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => ChangeMenus.CopyPaths(vm.Repository, Selected(), false));
+            owner.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift), () => ChangeMenus.CopyPaths(vm.Repository, Selected(), true));
             return list;
         }
 
@@ -261,7 +264,7 @@ namespace SourceGit.Views
 
         private static Container Right(ViewModels.WorkingCopy vm)
         {
-            var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Thickness(Spacing.Xs, Spacing.Sm, Spacing.None, Spacing.Xs) };
+            var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Edges(Spacing.Xs, Spacing.Sm, Spacing.None, Spacing.Xs) };
             column.Add(Detail(vm));
             column.Add(MessageBox(vm));
             column.Add(Options(vm));
@@ -287,7 +290,7 @@ namespace SourceGit.Views
                     conflict = Conflict.Create(vm.Repository, c);
                     detail.Add(conflict);
                 }
-                diff.IsVisible = conflict == null;
+                diff.IsHidden = conflict != null;
             }, owner: detail);
             return detail;
         }
@@ -330,11 +333,11 @@ namespace SourceGit.Views
             var tools = new Row { AlignItems = Align.Center, Gap = Metrics.ButtonGap };
             var helper = new MenuButton(App.Text("WorkingCopy.CommitMessageHelper"))
             {
-                Icon = Icons.Get("Menu", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("WorkingCopy.CommitMessageHelper"),
             };
+            helper.SetIcon(Icons.Get("Menu", 12));
             tools.Add(helper);
             // Upstream builds it as it opens; a menu button's menu is set
             // ahead, so it's built again whenever what's in it can change:
@@ -368,11 +371,11 @@ namespace SourceGit.Views
             // so it follows the message.
             var issues = new MenuButton(App.Text("WorkingCopy.IssueLinks"))
             {
-                Icon = Icons.Get("Issue", 13),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("WorkingCopy.IssueLinks"),
             };
+            issues.SetIcon(Icons.Get("Issue", 13));
             Bind.OneWay(vm, nameof(vm.CommitMessage), () => vm.CommitMessage,
                 message => issues.Menu = IssueLinksMenu(repo, message), owner: issues);
             tools.Add(issues);
@@ -381,18 +384,20 @@ namespace SourceGit.Views
             var space = new Column();
             space.Grow = 1;
             footer.Add(space);
-            footer.Add(new Text(App.Text("CommitMessageTextBox.SubjectCount")) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
-            var count = new Text { Style = TextStyle.Caption };
+            footer.Add(new TextBlock(App.Text("CommitMessageTextBox.SubjectCount")) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
+            var count = new TextBlock { TextStyle = TextStyle.Caption };
             footer.Add(count);
-            var warning = new Icon(Icons.Get("Error")) { Size = 10, Color = Color.Warning };
+            var warning = Icons.Symbol("Error");
+            warning.IconSize = 10;
+            warning.TextColor = SemanticColor.Warning;
             footer.Add(warning);
             void ShowCount()
             {
                 var length = SubjectLength(vm.CommitMessage);
                 var guide = prefs.SubjectGuideLength;
-                count.Value = $"{length}/{guide}";
-                count.Color = length > guide ? Color.Warning : Color.Label;
-                warning.IsVisible = length > guide;
+                count.Text = $"{length}/{guide}";
+                count.TextColor = length > guide ? SemanticColor.Warning : SemanticColor.Label;
+                warning.IsHidden = length <= guide;
             }
             Bind.OneWay(vm, nameof(vm.CommitMessage), () => vm.CommitMessage, _ => ShowCount(), owner: footer);
             Bind.OneWay(prefs, nameof(prefs.SubjectGuideLength), () => prefs.SubjectGuideLength, _ => ShowCount(), owner: footer);
@@ -405,13 +410,13 @@ namespace SourceGit.Views
         internal static Button SidebarToggle()
         {
             var layout = ViewModels.Preferences.Instance.Layout;
-            var button = new Button(App.Text("WorkingCopy.CollapseSidebar")) { IconOnly = true, Style = ButtonStyle.Borderless };
+            var button = new Button(App.Text("WorkingCopy.CollapseSidebar")) { IsIconOnly = true, Style = ButtonStyle.Borderless };
             Bind.OneWay(layout, nameof(layout.IsSidebarCollapsedInLocalChanges), () => layout.IsSidebarCollapsedInLocalChanges, collapsed =>
             {
-                button.Icon = Icons.Get(collapsed ? "Sidebar.Collapsed" : "Sidebar.Expanded", 15);
+                button.SetIcon(Icons.Get(collapsed ? "Sidebar.Collapsed" : "Sidebar.Expanded", 15));
                 button.ToolTip = App.Text(collapsed ? "WorkingCopy.ExpandSidebar" : "WorkingCopy.CollapseSidebar");
             }, owner: button);
-            button.Click += () => layout.IsSidebarCollapsedInLocalChanges = !layout.IsSidebarCollapsedInLocalChanges;
+            button.Clicked += () => layout.IsSidebarCollapsedInLocalChanges = !layout.IsSidebarCollapsedInLocalChanges;
             return button;
         }
 
@@ -446,7 +451,7 @@ namespace SourceGit.Views
                 ]));
             }
             if (menu.Count == 0)
-                menu.Add(new MenuItem(App.Text("WorkingCopy.NoIssueLinksFound"), () => { }) { Enabled = false });
+                menu.Add(new MenuItem(App.Text("WorkingCopy.NoIssueLinksFound"), () => { }) { IsEnabled = false });
             return menu;
         }
 
@@ -483,7 +488,7 @@ namespace SourceGit.Views
             var templates = repo.Settings.CommitTemplates;
             if (templates.Count == 0 && string.IsNullOrEmpty(gitTemplate))
             {
-                menu.Add(new MenuItem(App.Text("WorkingCopy.NoCommitTemplates"), () => { }) { Enabled = false });
+                menu.Add(new MenuItem(App.Text("WorkingCopy.NoCommitTemplates"), () => { }) { IsEnabled = false });
             }
             else
             {
@@ -509,12 +514,12 @@ namespace SourceGit.Views
                     }));
                 }
             }
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
 
             var recent = repo.UIStates.RecentCommitMessages;
             if (recent.Count == 0)
             {
-                menu.Add(new MenuItem(App.Text("WorkingCopy.NoCommitHistories"), () => { }) { Enabled = false });
+                menu.Add(new MenuItem(App.Text("WorkingCopy.NoCommitHistories"), () => { }) { IsEnabled = false });
             }
             else
             {
@@ -523,7 +528,7 @@ namespace SourceGit.Views
                     var text = item.Trim();
                     menu.Add(new MenuItem(text.ReplaceLineEndings(" "), () => vm.CommitMessage = text));
                 }
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("WorkingCopy.ClearCommitHistories"), async () =>
                 {
                     await vm.ClearCommitMessageHistoryAsync();
@@ -544,7 +549,7 @@ namespace SourceGit.Views
         /// </summary>
         private static Node Options(ViewModels.WorkingCopy vm)
         {
-            var row = new Row { AlignItems = Align.Center, Gap = Spacing.Md, Padding = new Thickness(Spacing.Xs, Spacing.None) };
+            var row = new Row { AlignItems = Align.Center, Gap = Spacing.Md, Padding = new Edges(Spacing.Xs, Spacing.None) };
             row.Shrink = 0;
             // The checks wrap onto more lines in a narrow pane, before the
             // buttons run out of it: XAML's check boxes are at least 120
@@ -556,15 +561,15 @@ namespace SourceGit.Views
             checks.Add(Check(vm, nameof(vm.NoVerifyOnCommit), "WorkingCopy.NoVerify", "--no-verify", () => vm.NoVerifyOnCommit, v => vm.NoVerifyOnCommit = v));
             checks.Add(Check(vm, nameof(vm.UseAmend), "WorkingCopy.Amend", "--amend", () => vm.UseAmend, v => vm.UseAmend = v));
             var resetAuthor = Check(vm, nameof(vm.ResetAuthor), "WorkingCopy.ResetAuthor", "--reset-author", () => vm.ResetAuthor, v => vm.ResetAuthor = v);
-            Bind.OneWay(vm, nameof(vm.UseAmend), () => vm.UseAmend, v => resetAuthor.IsVisible = v, owner: resetAuthor);
+            Bind.OneWay(vm, nameof(vm.UseAmend), () => vm.UseAmend, v => resetAuthor.IsHidden = !v, owner: resetAuthor);
             checks.Add(resetAuthor);
             row.Add(checks);
 
             var space = new Column();
             space.Grow = 1;
             row.Add(space);
-            var spinner = new Spinner();
-            Bind.OneWay(vm, nameof(vm.IsCommitting), () => vm.IsCommitting, v => spinner.IsVisible = v, owner: spinner);
+            var spinner = new Spinner { IsRunning = true };
+            Bind.OneWay(vm, nameof(vm.IsCommitting), () => vm.IsCommitting, v => spinner.IsHidden = !v, owner: spinner);
             spinner.AlignSelf = Align.End;
             row.Add(spinner);
 
@@ -572,7 +577,7 @@ namespace SourceGit.Views
             // Upstream's split button: its menu commits the message as the
             // operation stopped to let it edit.
             var proceed = new SplitButton(Popups.ButtonText("Repository.Continue")) { Style = ButtonStyle.Prominent };
-            proceed.Click += () => _ = vm.ContinueMergeAsync();
+            proceed.Clicked += () => _ = vm.ContinueMergeAsync();
             bool? canCommitToEdit = null;
             buttons.Add(proceed);
             var primary = OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
@@ -581,10 +586,10 @@ namespace SourceGit.Views
                 Style = ButtonStyle.Prominent,
                 ToolTip = $"{primary}↵ {App.Text("WorkingCopy.CommitTip")}\n{primary}⇧↵ {App.Text("WorkingCopy.CommitWithAutoStage")}",
             };
-            commit.Click += () => Commit(vm, false, false);
+            commit.Clicked += () => Commit(vm, false, false);
             buttons.Add(commit);
             var commitAndPush = new Button(Popups.ButtonText("WorkingCopy.CommitAndPush")) { ToolTip = $"{primary}⌥↵" };
-            commitAndPush.Click += () => Commit(vm, false, true);
+            commitAndPush.Clicked += () => Commit(vm, false, true);
             buttons.Add(commitAndPush);
             // At the bottom, in the window's corner, when the checks wrap,
             // with the spinner beside them.
@@ -595,16 +600,16 @@ namespace SourceGit.Views
             {
                 var inProgress = vm.InProgressContext != null;
                 var canCommit = !vm.IsCommitting && !string.IsNullOrWhiteSpace(vm.CommitMessage);
-                proceed.IsVisible = inProgress;
+                proceed.IsHidden = !inProgress;
                 proceed.IsEnabled = !vm.IsCommitting && !vm.HasUnsolvedConflicts;
                 if (canCommitToEdit != canCommit)
                 {
                     canCommitToEdit = canCommit;
-                    proceed.Menu = [new MenuItem(App.Text("WorkingCopy.CommitToEdit"), () => Commit(vm, false, false)) { Enabled = canCommit }];
+                    proceed.Menu = [new MenuItem(App.Text("WorkingCopy.CommitToEdit"), () => Commit(vm, false, false)) { IsEnabled = canCommit }];
                 }
-                commit.IsVisible = !inProgress;
+                commit.IsHidden = inProgress;
                 commit.IsEnabled = canCommit;
-                commitAndPush.IsVisible = vm.HasRemotes && !vm.UseAmend && !inProgress;
+                commitAndPush.IsHidden = !(vm.HasRemotes && !vm.UseAmend && !inProgress);
                 commitAndPush.IsEnabled = canCommit;
             }
             foreach (var property in new[] { nameof(vm.InProgressContext), nameof(vm.IsCommitting), nameof(vm.CommitMessage),
@@ -613,31 +618,31 @@ namespace SourceGit.Views
             return row;
         }
 
-        private static Checkbox Check(ViewModels.WorkingCopy vm, string property, string label, string tip, Func<bool> get, Action<bool> set)
+        private static CheckBox Check(ViewModels.WorkingCopy vm, string property, string label, string tip, Func<bool> get, Action<bool> set)
         {
-            var box = new Checkbox(App.Text(label)) { ToolTip = tip };
-            Bind.Checked(box, vm, property, get, set);
+            var box = new CheckBox(App.Text(label)) { ToolTip = tip };
+            box.Bind(CheckBox.IsCheckedProperty, vm, get, set, property);
             return box;
         }
 
         /// <summary>A toolbar's button: upstream's icon, 14 points, its
         /// tooltip the text; disabled when there's no command yet.</summary>
-        private static readonly Shortcut StageAllKey = Shortcut.Of('s').WithPrimary().WithShift();
-        private static readonly Shortcut UnstageAllKey = Shortcut.Of('u').WithPrimary().WithShift();
+        private static readonly Shortcut StageAllKey = new('s', ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift);
+        private static readonly Shortcut UnstageAllKey = new('u', ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift);
 
         // A key, if given, follows the name in the tip, as upstream's.
         private static Button IconButton(string icon, string text, Action command, Shortcut? key = null)
         {
             var button = new Button(App.Text(text))
             {
-                Icon = Icons.Get(icon, 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = key is { } k ? $"{App.Text(text)}  {Hotkeys.Format(k)}" : App.Text(text),
                 IsEnabled = command != null,
             };
+            button.SetIcon(Icons.Get(icon, 14));
             if (command != null)
-                button.Click += command;
+                button.Clicked += command;
             return button;
         }
     }

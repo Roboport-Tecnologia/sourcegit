@@ -28,19 +28,20 @@ namespace SourceGit.Views
         public static Node Create(INotifyPropertyChanged source, string property, Func<object> context, Func<bool> hasSingleRemote,
             bool tips)
         {
-            var tabs = new Tabs();
+            var tabs = new TabView();
             var info = new ScrollView();
-            info.Content.Padding = new Thickness(Spacing.None, Spacing.Md, Spacing.Sm, Spacing.Xs);
+            info.Content.Padding = new Edges(Spacing.None, Spacing.Md, Spacing.Sm, Spacing.Xs);
             // A tab's page is a container, here filled by the scroll view.
             info.Grow = 1;
             info.MinHeight = 0;
             var infoPage = new Column { AlignItems = Align.Stretch };
             infoPage.Add(info);
-            tabs.Add(App.Text("CommitDetail.Info"), infoPage);
+            tabs.Add(infoPage);
             var changesPage = Page();
-            tabs.Add(App.Text("CommitDetail.Changes"), changesPage);
+            tabs.Add(changesPage);
             var filesPage = Page();
-            tabs.Add(App.Text("CommitDetail.Files"), filesPage);
+            tabs.Add(filesPage);
+            tabs.TabTitles = [App.Text("CommitDetail.Info"), App.Text("CommitDetail.Changes"), App.Text("CommitDetail.Files")];
 
             // The commit shown follows its view model's changes; another
             // selection brings another view model.
@@ -52,7 +53,7 @@ namespace SourceGit.Views
                 else if (e.PropertyName == nameof(shown.ActiveTabIndex))
                     tabs.SelectedIndex = shown.ActiveTabIndex;
             }
-            tabs.Changed += index =>
+            tabs.SelectionChanged += index =>
             {
                 if (shown != null)
                     shown.ActiveTabIndex = index;
@@ -80,7 +81,7 @@ namespace SourceGit.Views
                 }
                 Show(info.Content, hasSingleRemote, context, tips);
             }, owner: tabs);
-            tabs.Forgotten += () =>
+            tabs.Destroyed += () =>
             {
                 if (shown != null)
                     shown.PropertyChanged -= Changed;
@@ -97,8 +98,8 @@ namespace SourceGit.Views
             Bind.OneWay(source, property, context, context =>
             {
                 var now = context as ViewModels.RevisionCompare;
-                tabs.IsVisible = now == null;
-                compare.IsVisible = now != null;
+                tabs.IsHidden = now != null;
+                compare.IsHidden = now == null;
                 if (!ReferenceEquals(now, compared))
                     Fill(compare, now == null ? null : RevisionCompare.Create(now));
                 compared = now;
@@ -149,10 +150,10 @@ namespace SourceGit.Views
         /// line in the secondary colour.</summary>
         private static Node Placeholder(string text)
         {
-            var column = new Column { AlignItems = Align.Center, Gap = Spacing.Lg, Padding = new Thickness(Spacing.Xl, Spacing.None) };
-            column.Add(new Icon(Icons.Get("Detail")) { Size = 128, Color = Color.SecondaryLabel });
+            var column = new Column { AlignItems = Align.Center, Gap = Spacing.Lg, Padding = new Edges(Spacing.Xl, Spacing.None) };
+            column.Add(HistoryIcons.Of(Icons.Get("Detail"), 128, SemanticColor.SecondaryLabel));
             if (text != null)
-                column.Add(new Text(text) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold });
+                column.Add(new TextBlock(text) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold });
             return column;
         }
 
@@ -164,12 +165,12 @@ namespace SourceGit.Views
         /// </summary>
         private static void BaseInfo(Container page, Func<bool> hasSingleRemote, ViewModels.CommitDetail detail, Models.Commit commit)
         {
-            var people = new Row { AlignItems = Align.Start, Padding = new Thickness(Spacing.Sm, Spacing.None) };
+            var people = new Row { AlignItems = Align.Start, Padding = new Edges(Spacing.Sm, Spacing.None) };
             people.Add(Person(App.Text("CommitDetail.Info.Author"), commit.Author, commit.AuthorTime));
             if (commit.IsCommitterVisible)
                 people.Add(Person(App.Text("CommitDetail.Info.Committer"), commit.Committer, commit.CommitterTime));
             page.Add(people);
-            page.Add(new Separator { Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.Sm, Spacing.Sm) });
+            page.Add(new Separator { Margin = new Edges(Spacing.Sm, Spacing.None, Spacing.Sm, Spacing.Sm) });
 
             page.Add(Field(App.Text("CommitDetail.Info.SHA"), ShaRow(detail, commit), center: true));
 
@@ -180,7 +181,7 @@ namespace SourceGit.Views
                 {
                     // Upstream's links to the parents, in its dark orange.
                     var link = new Row();
-                    link.Add(new Text(parent.Length > 10 ? parent[..10] : parent) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0) });
+                    link.Add(new TextBlock(parent.Length > 10 ? parent[..10] : parent) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
                     link.Clicked += () => detail.NavigateTo(parent);
                     link.ToolTip = parent;
                     link.ContextMenu = [new MenuItem(App.Text("Copy"), () => Clipboard.SetText(parent))];
@@ -200,7 +201,7 @@ namespace SourceGit.Views
             // Selectable, as upstream's; the platform's text has its own
             // Copy, and Copy All Text is the menu around it.
             var full = detail.FullMessage?.Message ?? commit.Subject;
-            var message = new Text(full.Trim()) { Selectable = true };
+            var message = new TextBlock(full.Trim()) { IsSelectable = true };
             var holder = new Column();
             holder.Add(message);
             holder.ContextMenu = [new MenuItem(App.Text("CopyAllText"), () => Clipboard.SetText(full))];
@@ -214,9 +215,9 @@ namespace SourceGit.Views
         private static async void ParentTip(Node link, ViewModels.CommitDetail detail, string sha)
         {
             var gone = false;
-            link.Forgotten += () => gone = true;
+            link.Destroyed += () => gone = true;
             var commit = await detail.GetCommitAsync(sha);
-            if (commit != null && !gone)
+            if (commit != null && !gone && !link.IsDestroyed)
                 link.ToolTip = $"{commit.Author.Name}  ·  {Models.DateTimeFormat.Format(commit.CommitterTime)}\n\n{commit.Subject}";
         }
 
@@ -229,7 +230,7 @@ namespace SourceGit.Views
         private static Node ShaRow(ViewModels.CommitDetail detail, Models.Commit commit)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.IconGap };
-            row.Add(new Text(commit.SHA) { Style = TextStyle.Monospace });
+            row.Add(new TextBlock(commit.SHA) { TextStyle = TextStyle.Monospace });
             var actions = new Row { AlignItems = Align.Center, Gap = Metrics.ButtonGap };
             row.Add(actions);
             actions.Add(CopyButton(commit.SHA));
@@ -242,20 +243,23 @@ namespace SourceGit.Views
                 Node button;
                 if (links.Count == 1)
                 {
-                    var open = new Button(title) { Icon = icon, IconOnly = true, Style = ButtonStyle.Borderless, IconColor = Color.Accent };
-                    open.Click += () => Native.OS.OpenBrowser($"{links[0].URLPrefix}{commit.SHA}");
+                    var open = new Button(title) { IsIconOnly = true, Style = ButtonStyle.Borderless, TextColor = SemanticColor.Accent };
+                    open.SetIcon(icon);
+                    open.Clicked += () => Native.OS.OpenBrowser($"{links[0].URLPrefix}{commit.SHA}");
                     button = open;
                 }
                 else
                 {
-                    button = new MenuButton(title)
+                    // A menu button's icon has the platform's colour: it
+                    // takes none of its own.
+                    var menu = new MenuButton(title)
                     {
-                        Icon = icon,
-                        IconOnly = true,
+                        IsIconOnly = true,
                         Style = ButtonStyle.Borderless,
-                        IconColor = Color.Accent,
                         Menu = links.Select(link => (MenuEntry)new MenuItem(link.Name, () => Native.OS.OpenBrowser($"{link.URLPrefix}{commit.SHA}"))).ToList(),
                     };
+                    menu.SetIcon(icon);
+                    button = menu;
                 }
                 button.ToolTip = title;
                 actions.Add(button);
@@ -265,17 +269,19 @@ namespace SourceGit.Views
             {
                 Color? color = sign.VerifyResult switch
                 {
-                    'G' or 'U' => Color.Success,
-                    'X' or 'Y' or 'R' => Color.Warning,
-                    'B' or 'E' => Color.Error,
+                    'G' or 'U' => SemanticColor.Success,
+                    'X' or 'Y' or 'R' => SemanticColor.Warning,
+                    'B' or 'E' => SemanticColor.Error,
                     _ => null,
                 };
                 if (color is { } c)
                 {
-                    var mark = new Row { AlignItems = Align.Center, Justify = Justify.Center };
+                    var mark = new Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
                     mark.Width = 24;
-            mark.Shrink = 0;
-                    mark.Add(new Icon(Icons.Get("Verified")) { Size = 14, Color = c, Label = sign.ToolTip });
+                    mark.Shrink = 0;
+                    var verified = HistoryIcons.Of(Icons.Get("Verified"), 14, c);
+                    verified.Label = sign.ToolTip;
+                    mark.Add(verified);
                     var tip = sign.ToolTip + "\n";
                     if (sign.HasSigner)
                         tip += $"\n{App.Text("CommitDetail.Info.Signer")}  {sign.Signer}";
@@ -297,12 +303,13 @@ namespace SourceGit.Views
         {
             var holder = new Row { AlignItems = Align.Center };
             var label = App.Text("CommitDetail.Info.ContainsIn");
-            var button = new Button(label) { Icon = Icons.Get("Milestone", 14, 1), IconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label };
+            var button = new Button(label) { IsIconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label };
+            button.SetIcon(Icons.Get("Milestone", 14, 1));
             holder.Add(button);
 
             var popover = new Popover { AlignItems = Align.Stretch };
-            popover.Add(new Text(App.Text("CommitDetail.Info.ContainsIn.Title")) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold, AlignSelf = Align.Center });
-            popover.Add(new Separator { Margin = new Thickness(Spacing.Sm, Spacing.None) });
+            popover.Add(new TextBlock(App.Text("CommitDetail.Info.ContainsIn.Title")) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold, AlignSelf = Align.Center });
+            popover.Add(new Separator { Margin = new Edges(Spacing.Sm, Spacing.None) });
             var scroll = new ScrollView();
             scroll.MinWidth = 300;
             scroll.MaxWidth = 500;
@@ -310,24 +317,24 @@ namespace SourceGit.Views
             var chips = new Row { Wrap = true, AlignItems = Align.Center };
             scroll.Content.Add(chips);
             popover.Add(scroll);
-            var spinner = new Spinner { AlignSelf = Align.Center, Margin = new Thickness(Spacing.Sm, Spacing.None) };
+            var spinner = new Spinner { AlignSelf = Align.Center, Margin = new Edges(Spacing.Sm, Spacing.None), IsRunning = true };
             popover.Add(spinner);
             holder.Add(popover);
 
-            button.Click += async () =>
+            button.Clicked += async () =>
             {
                 foreach (var chip in chips.Children.ToArray())
                     chip.Destroy();
-                spinner.IsVisible = true;
-                scroll.IsVisible = false;
+                spinner.IsHidden = false;
+                scroll.IsHidden = true;
                 popover.IsShown = true;
                 var refs = await detail.GetRefsContainsThisCommitAsync();
                 if (!popover.IsShown)
                     return;
                 foreach (var d in refs)
                     chips.Add(Chip(d));
-                spinner.IsVisible = false;
-                scroll.IsVisible = true;
+                spinner.IsHidden = true;
+                scroll.IsHidden = false;
             };
             return holder;
         }
@@ -336,21 +343,25 @@ namespace SourceGit.Views
         /// round ends, its icon and name.</summary>
         private static Node Chip(Models.Decorator decorator)
         {
-            var line = new Row { AlignItems = Align.Center, Margin = new Thickness(Spacing.Xs, Spacing.Sm, Spacing.None, Spacing.None) };
-            var chip = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Thickness(Spacing.None, Spacing.Sm) };
+            var line = new Row { AlignItems = Align.Center, Margin = new Edges(Spacing.Xs, Spacing.Sm, Spacing.None, Spacing.None) };
+            var chip = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Edges(Spacing.None, Spacing.Sm) };
             chip.Height = 20;
-            chip.Add(new ChipOutline { Inset = new Thickness(0) });
-            chip.Add(new Icon(Icons.Get(decorator.IsTag ? "Tag" : "Branch")) { Size = 10, Color = Color.Label });
-            chip.Add(new Text(decorator.Name) { MaxLines = 1 });
+            chip.Add(ChipOutline());
+            chip.Add(HistoryIcons.Of(Icons.Get(decorator.IsTag ? "Tag" : "Branch"), 10, SemanticColor.Label));
+            chip.Add(new TextBlock(decorator.Name) { MaxLines = 1 });
             line.Add(chip);
             return line;
         }
 
-        private sealed class ChipOutline() : DrawnWidget("RefChip", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) =>
-                canvas.StrokeRect(0.5f, 0.5f, canvas.Width - 1, canvas.Height - 1, Color.Separator, 1, (canvas.Height - 1) / 2);
-        }
+        /// <summary>A chip's outline, filling it.</summary>
+        private static DrawnView ChipOutline() =>
+            new(new Size(0, 0), (canvas, size) =>
+                canvas.StrokeRect(new Rect(0.5f, 0.5f, size.Width - 1, size.Height - 1), SemanticColor.Separator, 1, (size.Height - 1) / 2))
+            {
+                DebugName = "RefChip",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
 
         /// <summary>Upstream's <c>CopyButton</c>: its copy icon, which turns
         /// into a green check for a second once it has copied. The check is
@@ -360,27 +371,29 @@ namespace SourceGit.Views
         {
             var holder = new Row();
             var label = App.Text("Copy");
-            var copy = new Button(label) { Icon = Icons.Get("Copy", 12), IconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label };
-            var check = new Button(label) { Icon = Icons.Get("Check", 14, 1), IconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label, IconColor = Color.Success };
-            check.IsVisible = false;
+            var copy = new Button(label) { IsIconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label };
+            copy.SetIcon(Icons.Get("Copy", 12));
+            var check = new Button(label) { IsIconOnly = true, Style = ButtonStyle.Borderless, ToolTip = label, TextColor = SemanticColor.Success };
+            check.SetIcon(Icons.Get("Check", 14, 1));
+            check.IsHidden = true;
             var copies = 0;
             var gone = false;
-            holder.Forgotten += () => gone = true;
+            holder.Destroyed += () => gone = true;
             async void Copy()
             {
                 Clipboard.SetText(text);
-                copy.IsVisible = false;
-                check.IsVisible = true;
+                copy.IsHidden = true;
+                check.IsHidden = false;
                 var mine = ++copies;
                 await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(1));
-                if (mine == copies && !gone)
+                if (mine == copies && !gone && !holder.IsDestroyed)
                 {
-                    check.IsVisible = false;
-                    copy.IsVisible = true;
+                    check.IsHidden = true;
+                    copy.IsHidden = false;
                 }
             }
-            copy.Click += Copy;
-            check.Click += Copy;
+            copy.Clicked += Copy;
+            check.Clicked += Copy;
             holder.Add(copy);
             holder.Add(check);
             return holder;
@@ -401,13 +414,13 @@ namespace SourceGit.Views
             var avatar = new Avatar(64) { User = user };
             face.Add(avatar.View);
             half.Add(face);
-            var text = new Column { Margin = new Thickness(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Lg) };
+            var text = new Column { Margin = new Edges(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Lg) };
             text.Grow = 1;
-            text.Add(new Text(title) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold });
-            var who = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Margin = new Thickness(Spacing.Md, Spacing.None, Spacing.Sm, Spacing.None) };
+            text.Add(new TextBlock(title) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold });
+            var who = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Margin = new Edges(Spacing.Md, Spacing.None, Spacing.Sm, Spacing.None) };
             who.ToolTip = $"{user.Name} <{user.Email}>";
-            who.Add(new Text(user.Name) { MaxLines = 1 });
-            who.Add(new Text(user.Email) { Color = Color.SecondaryLabel, MaxLines = 1 });
+            who.Add(new TextBlock(user.Name) { MaxLines = 1 });
+            who.Add(new TextBlock(user.Email) { TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 });
             who.ContextMenu =
             [
                 new MenuItem(App.Text("CommitDetail.Info.CopyName"), () => Clipboard.SetText(user.Name)),
@@ -416,8 +429,8 @@ namespace SourceGit.Views
             ];
             text.Add(who);
             var date = Models.DateTimeFormat.Format(time);
-            var when = new Row { Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
-            when.Add(new Text(date) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+            var when = new Row { Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
+            when.Add(new TextBlock(date) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             when.ContextMenu = [new MenuItem(App.Text("Copy"), () => Clipboard.SetText(date))];
             text.Add(when);
             half.Add(text);
@@ -430,11 +443,11 @@ namespace SourceGit.Views
         /// SHA's row, as high as its buttons).</summary>
         private static Node Field(string label, Node value, bool center = false)
         {
-            var row = new Row { AlignItems = center ? Align.Center : Align.Start, Gap = Spacing.Md, Padding = new Thickness(Spacing.Xs, Spacing.None) };
+            var row = new Row { AlignItems = center ? Align.Center : Align.Start, Gap = Spacing.Md, Padding = new Edges(Spacing.Xs, Spacing.None) };
             var name = new Column { AlignItems = Align.End };
             name.Width = 96;
             name.Shrink = 0;
-            name.Add(new Text(label) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold });
+            name.Add(new TextBlock(label) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold });
             row.Add(name);
             var holder = new Column { AlignItems = Align.Start };
             holder.Grow = 1;
@@ -452,19 +465,19 @@ namespace SourceGit.Views
         {
             if (detail.Changes is not { Count: > 0 } changes)
                 return;
-            page.Add(new Separator { Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.Sm, Spacing.Sm) });
-            var list = new Column { Margin = new Thickness(Spacing.None, Spacing.None, Spacing.Xs, 64) };
+            page.Add(new Separator { Margin = new Edges(Spacing.Sm, Spacing.None, Spacing.Sm, Spacing.Sm) });
+            var list = new Column { Margin = new Edges(Spacing.None, Spacing.None, Spacing.Xs, 64) };
             foreach (var change in changes.Take(100))
             {
-                var row = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg) };
+                var row = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg) };
                 row.ToolTip = $"{change.Path} • {change.IndexDesc}";
                 row.Add(new StatusMark(change.Index).View);
-                row.Add(new Text(change.Path) { MaxLines = 1 });
+                row.Add(new TextBlock(change.Path) { MaxLines = 1 });
                 list.Add(row);
             }
             page.Add(list);
             if (changes.Count > 100)
-                page.Add(new Text(App.Text("CommitDetail.Info.GotoChangesPage")) { Color = Color.SecondaryLabel, Margin = new Thickness(Spacing.None, Spacing.Md, Spacing.Lg, 108) });
+                page.Add(new TextBlock(App.Text("CommitDetail.Info.GotoChangesPage")) { TextColor = SemanticColor.SecondaryLabel, Margin = new Edges(Spacing.None, Spacing.Md, Spacing.Lg, 108) });
         }
     }
 
@@ -495,20 +508,21 @@ namespace SourceGit.Views
             var (r, g, b) = s_colors[i];
             // A fixed square: beside a long path, flex would shrink it to
             // its letter.
-            var mark = new Row { AlignItems = Align.Center, Justify = Justify.Center };
+            var mark = new Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
             mark.Width = 14;
             mark.Shrink = 0;
             mark.Height = 14;
-            mark.Add(new Square(Color.Rgba(r, g, b, (byte)(i == 0 ? 0 : 255))) { Inset = new Thickness(0) });
-            mark.Add(new Text(s_letters[i]) { Style = TextStyle.Caption, Weight = FontWeight.Bold, Color = Color.Rgba(255, 255, 255) });
+            var color = Color.FromRgb(r, g, b, (byte)(i == 0 ? 0 : 255));
+            mark.Add(new DrawnView(new Size(0, 0), (canvas, size) => canvas.FillRect(new Rect(0, 0, size.Width, size.Height), color, 2))
+            {
+                DebugName = "ChangeStatus",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            });
+            mark.Add(new TextBlock(s_letters[i]) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold, TextColor = Color.FromRgb(255, 255, 255) });
             View = mark;
         }
 
         public Node View { get; }
-
-        private sealed class Square(Color color) : DrawnWidget("ChangeStatus", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) => canvas.FillRect(0, 0, canvas.Width, canvas.Height, color, 2);
-        }
     }
 }

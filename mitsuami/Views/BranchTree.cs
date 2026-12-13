@@ -10,42 +10,35 @@ namespace SourceGit.Views
     /// closing. The platform's tree draws the disclosures and indents the
     /// levels, where upstream's view flattens its nodes into rows and draws
     /// its own; which folders are open is the view model's, as upstream's.
+    /// The tree doesn't count its rows: <see cref="RowCount"/> does, from
+    /// the nodes and the open folders, for the sidebar to size it.
     /// </summary>
     public sealed class BranchTree
     {
         private readonly ViewModels.Repository _repo;
-        // A row stays while its key does, and a refresh brings new nodes:
-        // its menu and keys act on the node now at its path.
+        // A refresh brings new nodes, and the selection can still hold the
+        // old ones: menus and keys act on the node now at its path.
         private readonly Dictionary<string, ViewModels.BranchTreeNode> _byPath = [];
 
         public BranchTree(ViewModels.Repository repo)
         {
             _repo = repo;
             // Several at once, as upstream's: merging or deleting them.
-            View = new TreeView<ViewModels.BranchTreeNode>(node => node.Path, node => node.IsBranch ? null : node.Children,
-                Row, SelectionMode.Multiple, itemAnimations: false)
+            // Rows are kept per node, and a refresh brings new nodes: their
+            // rows are made again.
+            View = new TreeView<ViewModels.BranchTreeNode>(Row, node => node.IsBranch ? null : node.Children)
             {
-                EstimatedRowHeight = 24,
+                SelectionMode = SelectionMode.Multiple,
             };
-            // The user opened or closed folders: the repository remembers
-            // them, as upstream's toggle does.
-            View.ExpandedChanged += open =>
+            // The user opened or closed a folder: the repository remembers
+            // it, as upstream's toggle does.
+            View.ExpandedChanged += (node, open) =>
             {
-                var now = new HashSet<string>();
-                foreach (var node in open)
-                    now.Add(node.Path);
-                // Taken first: remembering one can refresh the nodes.
-                var changed = new List<ViewModels.BranchTreeNode>();
-                foreach (var node in _byPath.Values)
-                {
-                    if (!node.IsBranch && node.IsExpanded != now.Contains(node.Path))
-                        changed.Add(node);
-                }
-                foreach (var node in changed)
-                {
-                    node.IsExpanded = !node.IsExpanded;
-                    _repo.UpdateBranchNodeIsExpanded(node);
-                }
+                if (node.IsBranch || !_byPath.TryGetValue(node.Path, out var now) || now.IsExpanded == open)
+                    return;
+                now.IsExpanded = open;
+                _repo.UpdateBranchNodeIsExpanded(now);
+                RowsChanged?.Invoke();
             };
             // A branch picked goes to its head in the history, as upstream's.
             View.SelectionChanged += selected =>
@@ -55,7 +48,7 @@ namespace SourceGit.Views
             };
             // Upstream's double-click: a branch is checked out (unless it's
             // the current one), a folder opens or closes.
-            View.Activated += async node =>
+            View.ItemActivated += async node =>
             {
                 if (node.Backend is Models.Branch branch)
                 {
@@ -70,14 +63,14 @@ namespace SourceGit.Views
             // Upstream's keys: Delete (and Backspace, the Mac's) deletes the
             // branches or the remote, F2 renames a local branch, Ctrl+C (⌘C)
             // copies a branch's name.
-            View.OnKey(Shortcut.Of(Key.Delete), Delete);
-            View.OnKey(Shortcut.Of(Key.Backspace), Delete);
+            View.OnKey(new Shortcut(Key.Delete), Delete);
+            View.OnKey(new Shortcut(Key.Backspace), Delete);
             View.OnKey(Shortcut.Function(2), () =>
             {
                 if (Current(View.SelectedItems) is [{ Backend: Models.Branch { IsLocal: true } branch }] && _repo.CanCreatePopup())
                     _repo.ShowPopup(new ViewModels.RenameBranch(_repo, branch));
             });
-            View.OnKey(Shortcut.Of('c').WithPrimary(), () =>
+            View.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () =>
             {
                 var branches = new List<Models.Branch>();
                 foreach (var node in Current(View.SelectedItems))
@@ -89,6 +82,16 @@ namespace SourceGit.Views
 
         public TreeView<ViewModels.BranchTreeNode> View { get; }
 
+        /// <summary>The rows showing: the top nodes, and the children of
+        /// each open folder.</summary>
+        public int RowCount => Count(_roots);
+
+        /// <summary>The nodes, or which folders are open, changed: so may
+        /// <see cref="RowCount"/>.</summary>
+        public event System.Action RowsChanged;
+
+        private List<ViewModels.BranchTreeNode> _roots = [];
+
         /// <summary>The tree's top nodes, from the view model, and the
         /// folders it has open.</summary>
         public List<ViewModels.BranchTreeNode> Nodes
@@ -96,11 +99,13 @@ namespace SourceGit.Views
             set
             {
                 var nodes = value ?? [];
+                _roots = nodes;
                 _byPath.Clear();
                 var open = new List<ViewModels.BranchTreeNode>();
                 Collect(nodes, open);
                 View.Roots = nodes;
-                View.ExpandedItems = open;
+                View.Expand(open);
+                RowsChanged?.Invoke();
             }
         }
 
@@ -116,7 +121,22 @@ namespace SourceGit.Views
                 if (!n.IsBranch && n.IsExpanded)
                     open.Add(n);
             }
-            View.ExpandedItems = open;
+            View.Expand(open);
+            RowsChanged?.Invoke();
+        }
+
+        /// <summary>The rows these nodes show: theirs, and their
+        /// children's while they're open.</summary>
+        private static int Count(List<ViewModels.BranchTreeNode> nodes)
+        {
+            var count = 0;
+            foreach (var node in nodes)
+            {
+                count++;
+                if (!node.IsBranch && node.IsExpanded)
+                    count += Count(node.Children);
+            }
+            return count;
         }
 
         /// <summary>Every node by its path, and the open folders.</summary>
@@ -188,31 +208,31 @@ namespace SourceGit.Views
         {
             var row = new Row { AlignItems = Align.Center, Padding = Metrics.HoverRow() };
             var path = node.Path;
-            row.ContextMenuOnOpen = () => Menu(path);
+            row.ContextMenuBuilder = () => Menu(path);
 
             var mark = Slot(18);
             switch (node.Backend)
             {
                 case Models.Remote:
-                    mark.Add(new Icon(Icons.Get("Remote")) { Size = 12 });
+                    mark.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Remote")));
                     break;
                 case Models.Branch { IsCurrent: true }:
-                    mark.Add(new Icon(Icons.Get("CheckCircled")) { Size = 12, Color = Color.Rgba(0, 128, 0) });
+                    mark.Add(new SymbolIcon { IconSize = 12, TextColor = Color.FromRgb(0, 128, 0) }.With(Icons.Get("CheckCircled")));
                     break;
                 case Models.Branch { IsLocal: true } branch when !string.IsNullOrEmpty(branch.WorktreePath):
-                    mark.Add(new Icon(Icons.Get("Branch")) { Size = 12, Color = Color.Rgba(0, 139, 139) });
+                    mark.Add(new SymbolIcon { IconSize = 12, TextColor = Color.FromRgb(0, 139, 139) }.With(Icons.Get("Branch")));
                     break;
                 case Models.Branch:
-                    mark.Add(new Icon(Icons.Get("Branch")) { Size = 12 });
+                    mark.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Branch")));
                     break;
                 default:
                     // Open or closed as the folder is: a row stays as it opens.
-                    var open = new Icon(Icons.Get("Folder.Open")) { Size = 12 };
-                    var closed = new Icon(Icons.Get("Folder")) { Size = 12 };
+                    var open = new SymbolIcon { IconSize = 12 }.With(Icons.Get("Folder.Open"));
+                    var closed = new SymbolIcon { IconSize = 12 }.With(Icons.Get("Folder"));
                     Bind.OneWay(node, nameof(node.IsExpanded), () => node.IsExpanded, o =>
                     {
-                        open.IsVisible = o;
-                        closed.IsVisible = !o;
+                        open.IsHidden = !o;
+                        closed.IsHidden = o;
                     }, owner: row);
                     mark.Add(open);
                     mark.Add(closed);
@@ -220,16 +240,16 @@ namespace SourceGit.Views
             }
             row.Add(mark);
 
-            var name = new Text(node.Name) { MaxLines = 1 };
+            var name = new TextBlock(node.Name) { MaxLines = 1 };
             name.Shrink = 1;
             name.MinWidth = 0;
             if (node.IsCurrent)
-                name.Weight = FontWeight.Bold;
+                name.FontWeight = FontWeight.Bold;
             row.Add(name);
             if (node.Counter > 0)
             {
-                var count = new Text(node.BranchesCount) { Color = Color.SecondaryLabel };
-                count.Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
+                var count = new TextBlock(node.BranchesCount) { TextColor = SemanticColor.SecondaryLabel };
+                count.Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
                 count.Shrink = 0;
                 row.Add(count);
             }
@@ -241,18 +261,18 @@ namespace SourceGit.Views
             // far ahead and behind it the branch is, on a pill.
             if (node.ShowUpstreamGoneTip)
             {
-                var gone = new Icon(Icons.Get("Error")) { Size = 12, Color = Color.Warning };
-                gone.Margin = new Thickness(Spacing.None, Spacing.Sm);
+                var gone = new SymbolIcon { IconSize = 12, TextColor = SemanticColor.Warning }.With(Icons.Get("Error"));
+                gone.Margin = new Edges(Spacing.None, Spacing.Sm);
                 row.Add(gone);
             }
             if (node.Backend is Models.Branch { TrackStatusDescription: { Length: > 0 } track })
             {
-                var status = new Row { AlignItems = Align.Center, Padding = new Thickness(Spacing.None, Spacing.Md) };
+                var status = new Row { AlignItems = Align.Center, Padding = new Edges(Spacing.None, Spacing.Md) };
                 status.Height = 18;
                 status.Shrink = 0;
-                status.Margin = new Thickness(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Sm);
-                status.Add(new TrackPill { Inset = new Thickness(0) });
-                status.Add(new Text(track) { Style = TextStyle.Caption, MaxLines = 1 });
+                status.Margin = new Edges(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Sm);
+                status.Add(TrackPill());
+                status.Add(new TextBlock(track) { TextStyle = TextStyle.Caption, MaxLines = 1 });
                 row.Add(status);
             }
             row.Add(FilterModeSwitch.Create(row, node, () => node.FilterMode, mode => _repo.SetBranchFilterMode(node, mode, false, true)));
@@ -260,7 +280,7 @@ namespace SourceGit.Views
 
             static Mitsuamia.Row Slot(float width)
             {
-                var slot = new Mitsuamia.Row { AlignItems = Align.Center, Justify = Justify.Center };
+                var slot = new Mitsuamia.Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
                 slot.Width = width;
                 slot.Shrink = 0;
                 return slot;
@@ -269,10 +289,30 @@ namespace SourceGit.Views
 
         /// <summary>Behind the tracking status: a pill in a grey that
         /// reads in either appearance, as the stashes' branch chips.</summary>
-        private sealed class TrackPill() : DrawnWidget("TrackPill", 0, 0)
+        private static DrawnView TrackPill() =>
+            new(default, (canvas, size) =>
+                canvas.FillRect(new Rect(0, 0, size.Width, size.Height), Color.FromRgb(128, 128, 128, 56), size.Height / 2))
+            {
+                DebugName = "TrackPill",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
+    }
+
+    /// <summary>An icon set where an initializer's <c>Icon =</c> was: the
+    /// vector icons are set by a call now.</summary>
+    file static class IconInit
+    {
+        public static T With<T>(this T node, VectorIcon icon) where T : Node
         {
-            protected override void Draw(Canvas canvas) =>
-                canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.Rgba(128, 128, 128, 56), canvas.Height / 2);
+            switch (node)
+            {
+                case Button b: b.SetIcon(icon); break;
+                case ToggleButton t: t.SetIcon(icon); break;
+                case MenuButton m: m.SetIcon(icon); break;
+                case SymbolIcon s: s.SetIcon(icon); break;
+            }
+            return node;
         }
     }
 }

@@ -33,9 +33,9 @@ namespace SourceGit.Views
             // is kept.
             var layout = ViewModels.Preferences.Instance.Layout;
             var sidebarWidth = OperatingSystem.IsWindows() && layout.RepositorySidebarWidth == 250 ? 320 : layout.RepositorySidebarWidth;
-            var split = new Split { Position = sidebarWidth };
+            var split = new SplitView { Value = sidebarWidth };
             split.Grow = 1;
-            split.Changed += width => layout.RepositorySidebarWidth = width;
+            split.NumberChanged += width => layout.RepositorySidebarWidth = width;
             // While searching commits, upstream's search panel takes the
             // sidebar's place.
             var left = new Column { AlignItems = Align.Stretch };
@@ -55,9 +55,9 @@ namespace SourceGit.Views
             {
                 var searching = vm.Histories.IsSearchingCommits;
                 var page = vm.SelectedViewIndex;
-                sidebar.IsVisible = !searching;
-                search.IsVisible = searching;
-                left.IsVisible = page == 0 || (page == 1 && !layout.IsSidebarCollapsedInLocalChanges);
+                sidebar.IsHidden = searching;
+                search.IsHidden = !searching;
+                left.IsHidden = !(page == 0 || (page == 1 && !layout.IsSidebarCollapsedInLocalChanges));
             }
             Bind.OneWay(vm.Histories, nameof(vm.Histories.IsSearchingCommits), () => 0, _ => ShowLeft(), owner: left);
             Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => 0, _ => ShowLeft(), owner: left);
@@ -87,7 +87,7 @@ namespace SourceGit.Views
         {
             // Its buttons and lines are Metrics.SpaceToolbar apart, twice
             // the large step on macOS.
-            var band = new Row { Justify = Justify.SpaceBetween, AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Band, IsHeader = true, HeaderEdge = HeaderEdge.Hard };
+            var band = new Row { JustifyContent = Justify.SpaceBetween, AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Band, IsHeader = true, HeaderEdge = HeaderEdge.Hard };
             // Its height stays when the page below is taller than the
             // window (a long list in the sidebar) and shrinks to fit.
             band.Shrink = 0;
@@ -114,7 +114,7 @@ namespace SourceGit.Views
             Metrics.SpaceToolbar(sync);
             middle.Add(sync);
             // Upstream's line between syncing and the rest, 16 high.
-            var line = new Separator(Orientation.Vertical);
+            var line = new Separator { Orientation = Orientation.Vertical };
             line.Height = 16;
             middle.Add(line);
             var tools = new Row { AlignItems = Align.Center };
@@ -132,13 +132,13 @@ namespace SourceGit.Views
             Metrics.SpaceToolbar(middle);
             band.Add(middle);
 
-            var end = new Row { AlignItems = Align.Center, Justify = Justify.End, Gap = Spacing.Sm };
+            var end = new Row { AlignItems = Align.Center, JustifyContent = Justify.End, Gap = Spacing.Sm };
             end.Grow = 1;
-            end.Add(new Icon(Icons.Get("Branch")) { Size = 13 });
-            var branch = new Text();
+            end.Add(new SymbolIcon { IconSize = 13 }.With(Icons.Get("Branch")));
+            var branch = new TextBlock();
             Bind.OneWay(vm, nameof(vm.CurrentBranch), () => vm.CurrentBranch?.Name ?? "--", name =>
             {
-                branch.Value = name;
+                branch.Text = name;
                 branch.ToolTip = name;
             }, owner: band);
             end.Add(branch);
@@ -151,22 +151,21 @@ namespace SourceGit.Views
             // history, until a branch or tag filter is set.
             var focus = new ToggleButton(App.Text("Repository.FocusOnCurrentBranch"))
             {
-                Icon = Icons.Get("Magic", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.FocusOnCurrentBranch"),
-            };
+            }.With(Icons.Get("Magic", 14));
             Bind.OneWay(vm, nameof(vm.FocusOnCurrentBranch), () => vm.FocusOnCurrentBranch, on => focus.IsChecked = on, owner: focus);
-            focus.Changed += on => vm.FocusOnCurrentBranch = on;
+            focus.Toggled += on => vm.FocusOnCurrentBranch = on;
             end.Add(focus);
             // The history's own buttons, while it's the page showing, as
             // upstream's sit over the history.
             var history = new Row { AlignItems = Align.Center };
-            var divider = new Separator(Orientation.Vertical);
+            var divider = new Separator { Orientation = Orientation.Vertical };
             divider.Height = 16;
             history.Add(divider);
             HistoryOptions.AddTo(history, vm.Histories);
-            Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, page => history.IsVisible = page == 0, owner: history);
+            Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, page => history.IsHidden = page != 0, owner: history);
             Metrics.SpaceToolbar(history);
             end.Add(history);
             band.Add(end);
@@ -176,14 +175,13 @@ namespace SourceGit.Views
             {
                 var button = new Button(App.Text(text))
                 {
-                    Icon = Icons.Get(icon, size),
-                    IconOnly = true,
+                    IsIconOnly = true,
                     Style = ButtonStyle.Borderless,
                     ToolTip = App.Text(text),
                     IsEnabled = command != null,
-                };
+                }.With(Icons.Get(icon, size));
                 if (command != null)
-                    button.Click += command;
+                    button.Clicked += command;
                 group.Add(button);
             }
 
@@ -192,12 +190,11 @@ namespace SourceGit.Views
             {
                 var button = new MenuButton(App.Text(text))
                 {
-                    Icon = Icons.Get(icon, 14),
-                    IconOnly = true,
+                    IsIconOnly = true,
                     Style = ButtonStyle.Borderless,
                     ToolTip = App.Text(text),
-                    MenuOnOpen = menu,
-                };
+                    MenuBuilder = menu,
+                }.With(Icons.Get(icon, 14));
                 group.Add(button);
             }
         }
@@ -224,25 +221,27 @@ namespace SourceGit.Views
         /// beside it does.</summary>
         private static Node Badge(ViewModels.Repository vm, string property, Func<int> count, Action pick)
         {
-            var badge = new Row { AlignItems = Align.Center, Padding = new Thickness(Spacing.None, Spacing.Xs), Inset = new Thickness(4, 4, Length.Auto, Length.Auto) };
+            var badge = new Row { AlignItems = Align.Center, Padding = new Edges(Spacing.None, Spacing.Xs), Position = Position.Absolute, Inset = new Edges(4, 4, Length.Auto, Length.Auto) };
             badge.Height = 14;
-            badge.Add(new Pill { Inset = new Thickness(0) });
-            var text = new Text("") { Style = TextStyle.Caption, Color = Color.OnAccent };
+            badge.Add(Pill());
+            var text = new TextBlock("") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.OnAccent };
             badge.Add(text);
             badge.Clicked += pick;
             Bind.OneWay(vm, property, count, n =>
             {
-                badge.IsVisible = n > 0;
-                text.Value = n > 999 ? "999+" : n.ToString();
+                badge.IsHidden = n == 0;
+                text.Text = n > 999 ? "999+" : n.ToString();
             }, owner: badge);
             return badge;
         }
 
-        private sealed class Pill() : DrawnWidget("RailBadge", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) =>
-                canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.Accent, canvas.Height / 2);
-        }
+        private static DrawnView Pill() =>
+            new(default, (canvas, size) => canvas.FillRect(new Rect(0, 0, size.Width, size.Height), SemanticColor.Accent, size.Height / 2))
+            {
+                DebugName = "RailBadge",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
 
         /// <summary>
         /// Upstream's rail, as wide as its buttons: the history (its dashboard),
@@ -271,14 +270,13 @@ namespace SourceGit.Views
                 var index = i;
                 var button = new ToggleButton(App.Text(pages[i].Text))
                 {
-                    Icon = Icons.Get(pages[i].Icon, 16),
-                    IconOnly = true,
+                    IsIconOnly = true,
                     ToolTip = App.Text(pages[i].Text),
-                };
+                }.With(Icons.Get(pages[i].Icon, 16));
                 button.MinWidth = 41;
                 button.MinHeight = 42;
                 // Pressing the chosen one again keeps it chosen.
-                button.Changed += _ => vm.SelectedViewIndex = index;
+                button.Toggled += _ => vm.SelectedViewIndex = index;
                 buttons.Add(button);
                 var item = new Container();
                 item.Add(button);
@@ -287,8 +285,8 @@ namespace SourceGit.Views
                 if (index == 1)
                 {
                     item.Add(Badge(vm, nameof(vm.LocalChangesCount), () => vm.LocalChangesCount, () => vm.SelectedViewIndex = index));
-                    var busy = new Icon(Icons.Get("Info")) { Size = 12, Color = Color.Warning, Inset = new Thickness(Length.Auto, 4, 4, Length.Auto) };
-                    Bind.OneWay(vm, nameof(vm.InProgressContext), () => vm.InProgressContext, c => busy.IsVisible = c != null, owner: busy);
+                    var busy = new SymbolIcon { IconSize = 12, TextColor = SemanticColor.Warning, Position = Position.Absolute, Inset = new Edges(Length.Auto, 4, 4, Length.Auto) }.With(Icons.Get("Info"));
+                    Bind.OneWay(vm, nameof(vm.InProgressContext), () => vm.InProgressContext, c => busy.IsHidden = c == null, owner: busy);
                     item.Add(busy);
                 }
                 else if (index == 2)
@@ -308,13 +306,12 @@ namespace SourceGit.Views
             rail.Add(gap);
             var settings = new Button(App.Text("Repository.Configure"))
             {
-                Icon = Icons.Get("Settings", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.Configure"),
-                Margin = new Thickness(Spacing.None, Spacing.None, Spacing.Xs, Spacing.None),
-            };
-            settings.Click += () => RepositorySettings.Show(vm);
+                Margin = new Edges(Spacing.None, Spacing.None, Spacing.Xs, Spacing.None),
+            }.With(Icons.Get("Settings", 16));
+            settings.Clicked += () => RepositorySettings.Show(vm);
             rail.Add(settings);
             return rail;
         }
@@ -328,13 +325,13 @@ namespace SourceGit.Views
         /// </summary>
         private static Container Sidebar(ViewModels.Repository vm)
         {
-            var sidebar = new Column { AlignItems = Align.Stretch, Padding = new Thickness(Spacing.Sm, Spacing.Xs, Spacing.None, Spacing.Sm), Gap = Spacing.Xs };
+            var sidebar = new Column { AlignItems = Align.Stretch, Padding = new Edges(Spacing.Sm, Spacing.Xs, Spacing.None, Spacing.Sm), Gap = Spacing.Xs };
 
             // Upstream's sidebar toggle before the filter, beside the local
             // changes, where theirs has it while the sidebar is collapsed.
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
             var toggle = WorkingCopy.SidebarToggle();
-            Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, page => toggle.IsVisible = page == 1, owner: top);
+            Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, page => toggle.IsHidden = page != 1, owner: top);
             top.Add(toggle);
             var filter = new SearchInput { Placeholder = App.Text("Repository.Filter") };
             filter.Grow = 1;
@@ -354,18 +351,18 @@ namespace SourceGit.Views
             // (Group): a hidden list's room and gap go with it.
             var branchGroups = new Container { AlignItems = Align.Stretch };
             var share = new Track(Length.Auto, Length.MaxContent);
-            branchGroups.Rows = [share, share, share, share, share, share];
+            branchGroups.GridRows = [share, share, share, share, share, share];
             // Upstream's pinned local branches, over the others, while there are any.
             var pinned = new BranchTree(vm);
             Bind.OneWay(vm, nameof(vm.PinnedBranchTrees), () => vm.PinnedBranchTrees, trees => pinned.Nodes = trees, owner: sidebar);
             var pinnedHeader = Group(branchGroups, vm, "Pin", "Repository.PinnedBranches", nameof(vm.PinnedBranchTrees), () => $"({vm.PinnedBranchTrees?.Count ?? 0})",
                 nameof(vm.IsPinnedBranchGroupExpanded), () => vm.IsPinnedBranchGroupExpanded, v => vm.IsPinnedBranchGroupExpanded = v,
-                pinned.View, [], branches: true);
+                pinned.View, () => pinned.RowCount, fit => pinned.RowsChanged += fit, [], branches: true);
             var local = new BranchTree(vm);
             Bind.OneWay(vm, nameof(vm.LocalBranchTrees), () => vm.LocalBranchTrees, trees => local.Nodes = trees, owner: sidebar);
             var localHeader = Group(branchGroups, vm, "Local", "Repository.LocalBranches", nameof(vm.LocalBranchesCount), () => $"({vm.LocalBranchesCount})",
                 nameof(vm.IsLocalBranchGroupExpanded), () => vm.IsLocalBranchGroupExpanded, v => vm.IsLocalBranchGroupExpanded = v,
-                local.View, [SortButton(vm, nameof(vm.IsSortingLocalBranchByName), () => vm.IsSortingLocalBranchByName,
+                local.View, () => local.RowCount, fit => local.RowsChanged += fit, [SortButton(vm, nameof(vm.IsSortingLocalBranchByName), () => vm.IsSortingLocalBranchByName,
                     v => vm.IsSortingLocalBranchByName = v, "Repository.BranchSort",
                     "Repository.BranchSort.ByName", "Repository.BranchSort.ByCommitterDate")], branches: true);
 
@@ -373,7 +370,7 @@ namespace SourceGit.Views
             Bind.OneWay(vm, nameof(vm.RemoteBranchTrees), () => vm.RemoteBranchTrees, trees => remotes.Nodes = trees, owner: sidebar);
             Group(branchGroups, vm, "Remotes", "Repository.Remotes", nameof(vm.Remotes), () => $"({vm.Remotes?.Count ?? 0})",
                 nameof(vm.IsRemoteGroupExpanded), () => vm.IsRemoteGroupExpanded, v => vm.IsRemoteGroupExpanded = v,
-                remotes.View, [SortButton(vm, nameof(vm.IsSortingRemoteBranchByName), () => vm.IsSortingRemoteBranchByName,
+                remotes.View, () => remotes.RowCount, fit => remotes.RowsChanged += fit, [SortButton(vm, nameof(vm.IsSortingRemoteBranchByName), () => vm.IsSortingRemoteBranchByName,
                     v => vm.IsSortingRemoteBranchByName = v, "Repository.BranchSort",
                     "Repository.BranchSort.ByName", "Repository.BranchSort.ByCommitterDate"),
                     HeaderButton("Remote.Add", "Repository.Remotes.Add", vm.AddRemote)], branches: true);
@@ -382,107 +379,114 @@ namespace SourceGit.Views
             // while that shows.
             Bind.OneWay(vm, nameof(vm.HasPinnedBranches), () => vm.HasPinnedBranches, any =>
             {
-                pinnedHeader.IsVisible = any;
-                localHeader.Margin = any ? new Thickness(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None) : new Thickness(0);
+                pinnedHeader.IsHidden = !any;
+                localHeader.Margin = any ? new Edges(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None) : new Edges(0);
             }, owner: sidebar);
 
             // Several at once, as upstream's: deleting them. Upstream's
             // visible tags (the filter applied), as a list or the platform's
             // tree, whose folders upstream remembers open.
-            TreeView<object> tags = null;
-            tags = new TreeView<object>(TagKey,
-                item => item is ViewModels.TagTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null,
-                item => TagRow(vm, item, () => TagsMenu(vm, tags, item)),
-                SelectionMode.Multiple, itemAnimations: false) { EstimatedRowHeight = 24 };
+            ItemTree tags = null;
+            tags = new ItemTree(item => TagRow(vm, item, () => TagsMenu(vm, tags.View, item)),
+                item => item is ViewModels.TagTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null);
+            tags.View.SelectionMode = SelectionMode.Multiple;
             Bind.OneWay(vm, nameof(vm.VisibleTags), () => vm.VisibleTags, visible =>
             {
                 switch (visible)
                 {
                     case ViewModels.TagCollectionAsTree tree:
-                        ShowTree(tags, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
+                        tags.Show(tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
                         break;
                     case ViewModels.TagCollectionAsList list:
-                        ShowTree(tags, list.TagItems, _ => false, _ => false, _ => []);
+                        tags.Show(list.TagItems, _ => false, _ => false, _ => []);
                         break;
                     default:
-                        ShowTree<object>(tags, [], _ => false, _ => false, _ => []);
+                        tags.Show<object>([], _ => false, _ => false, _ => []);
                         break;
                 }
             }, owner: sidebar);
-            tags.SelectionChanged += selected =>
+            tags.View.SelectionChanged += selected =>
             {
                 if (selected is [var item] && TagOf(item) is { } tag)
                     vm.NavigateToCommit(tag.SHA);
             };
-            void ToggleTag(ViewModels.TagTreeNode folder)
+            tags.View.ItemActivated += item =>
             {
-                if (vm.VisibleTags is not ViewModels.TagCollectionAsTree tree)
-                    return;
-                tree.ToggleExpand(folder);
-                ShowTree(tags, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
-            }
-            tags.Activated += item =>
-            {
-                if (item is ViewModels.TagTreeNode { IsFolder: true } folder)
-                    ToggleTag(folder);
+                if (item is ViewModels.TagTreeNode { IsFolder: true } folder && vm.VisibleTags is ViewModels.TagCollectionAsTree tree)
+                {
+                    tree.ToggleExpand(folder);
+                    tags.Reopen();
+                }
             };
-            tags.ExpandedChanged += open =>
+            // Upstream's folders follow the user's opening and closing in
+            // the platform's tree: toggled, as upstream's toggle does, which
+            // remembers it.
+            tags.View.ExpandedChanged += (item, open) =>
             {
-                if (vm.VisibleTags is ViewModels.TagCollectionAsTree tree)
-                    Follow(open, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children, tree.ToggleExpand);
+                if (item is ViewModels.TagTreeNode { IsFolder: true } folder && folder.IsExpanded != open
+                    && vm.VisibleTags is ViewModels.TagCollectionAsTree tree)
+                    tree.ToggleExpand(folder);
+                tags.Recount();
             };
             Group(sidebar, vm, "Tags", "Repository.Tags", nameof(vm.Tags), () => $"({vm.Tags?.Count ?? 0})",
                 nameof(vm.IsTagGroupExpanded), () => vm.IsTagGroupExpanded, v => vm.IsTagGroupExpanded = v,
-                tags, [TreeToggle(vm, nameof(vm.ShowTagsAsTree), () => vm.ShowTagsAsTree, v => vm.ShowTagsAsTree = v, "Repository.ShowTagsAsTree"),
+                tags.View, () => tags.RowCount, fit => tags.RowsChanged += fit, [TreeToggle(vm, nameof(vm.ShowTagsAsTree), () => vm.ShowTagsAsTree, v => vm.ShowTagsAsTree = v, "Repository.ShowTagsAsTree"),
                     SortButton(vm, nameof(vm.IsSortingTagsByName), () => vm.IsSortingTagsByName,
                     v => vm.IsSortingTagsByName = v, "Repository.Tags.Sort",
                     "Repository.Tags.OrderByName", "Repository.Tags.OrderByCreatorDate"),
                     HeaderButton("Tag.Add", "Repository.Tags.Add", vm.CreateNewTag)]);
 
             // Upstream's visible submodules, as a list or a tree.
-            var submodules = new TreeView<object>(SubmoduleKey,
-                item => item is ViewModels.SubmoduleTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null,
-                item => SubmoduleRow(vm, item), itemAnimations: false) { EstimatedRowHeight = 24 };
+            var submodules = new ItemTree(item => SubmoduleRow(vm, item),
+                item => item is ViewModels.SubmoduleTreeNode { IsFolder: true } n ? n.Children.Cast<object>().ToList() : null);
+            submodules.View.SelectionMode = SelectionMode.Single;
             Bind.OneWay(vm, nameof(vm.VisibleSubmodules), () => vm.VisibleSubmodules, visible =>
             {
                 switch (visible)
                 {
                     case ViewModels.SubmoduleCollectionAsTree tree:
-                        ShowTree(submodules, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
+                        submodules.Show(tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
                         break;
                     case ViewModels.SubmoduleCollectionAsList list:
-                        ShowTree(submodules, list.Submodules, _ => false, _ => false, _ => []);
+                        submodules.Show(list.Submodules, _ => false, _ => false, _ => []);
                         break;
                     default:
-                        ShowTree<object>(submodules, [], _ => false, _ => false, _ => []);
+                        submodules.Show<object>([], _ => false, _ => false, _ => []);
                         break;
                 }
             }, owner: sidebar);
-            submodules.Activated += item =>
+            submodules.View.ItemActivated += item =>
             {
                 if (item is ViewModels.SubmoduleTreeNode { IsFolder: true } folder && vm.VisibleSubmodules is ViewModels.SubmoduleCollectionAsTree tree)
                 {
                     tree.ToggleExpand(folder);
-                    ShowTree(submodules, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children);
+                    submodules.Reopen();
                 }
             };
-            submodules.ExpandedChanged += open =>
+            submodules.View.ExpandedChanged += (item, open) =>
             {
-                if (vm.VisibleSubmodules is ViewModels.SubmoduleCollectionAsTree tree)
-                    Follow(open, tree.Tree, n => n.IsFolder, n => n.IsExpanded, n => n.Children, tree.ToggleExpand);
+                if (item is ViewModels.SubmoduleTreeNode { IsFolder: true } folder && folder.IsExpanded != open
+                    && vm.VisibleSubmodules is ViewModels.SubmoduleCollectionAsTree tree)
+                    tree.ToggleExpand(folder);
+                submodules.Recount();
             };
             Group(sidebar, vm, "Submodules", "Repository.Submodules", nameof(vm.Submodules), () => $"({vm.Submodules?.Count ?? 0})",
                 nameof(vm.IsSubmoduleGroupExpanded), () => vm.IsSubmoduleGroupExpanded, v => vm.IsSubmoduleGroupExpanded = v,
-                submodules, [TreeToggle(vm, nameof(vm.ShowSubmodulesAsTree), () => vm.ShowSubmodulesAsTree, v => vm.ShowSubmodulesAsTree = v, "Repository.ShowSubmodulesAsTree"),
+                submodules.View, () => submodules.RowCount, fit => submodules.RowsChanged += fit, [TreeToggle(vm, nameof(vm.ShowSubmodulesAsTree), () => vm.ShowSubmodulesAsTree, v => vm.ShowSubmodulesAsTree = v, "Repository.ShowSubmodulesAsTree"),
                     HeaderButton("Submodule.Add", "Repository.Submodules.Add", vm.AddSubmodule)],
                 [HeaderButton("Loading", "Repository.Submodules.Update", vm.UpdateSubmodules)]);
 
-            var worktrees = new ListView<ViewModels.Worktree>(w => w.FullPath, w => WorktreeRow(vm, w), itemAnimations: false) { EstimatedRowHeight = 24 };
-            Bind.OneWay(vm, nameof(vm.Worktrees), () => (IReadOnlyList<ViewModels.Worktree>)vm.Worktrees ?? [],
-                visible => worktrees.Items = visible, owner: sidebar);
+            // A refresh brings new worktrees: their rows are made again.
+            var worktrees = new ListView<ViewModels.Worktree>(w => WorktreeRow(vm, w)) { SelectionMode = SelectionMode.Single };
+            Action worktreesChanged = null;
+            Bind.OneWay(vm, nameof(vm.Worktrees), () => (IReadOnlyList<ViewModels.Worktree>)vm.Worktrees ?? [], visible =>
+            {
+                worktrees.Items = visible;
+                worktreesChanged?.Invoke();
+            }, owner: sidebar);
             Group(sidebar, vm, "Worktree", "Repository.Worktrees", nameof(vm.Worktrees), () => $"({vm.Worktrees?.Count ?? 0})",
                 nameof(vm.IsWorktreeGroupExpanded), () => vm.IsWorktreeGroupExpanded, v => vm.IsWorktreeGroupExpanded = v,
-                worktrees, [HeaderButton("Worktree.Add", "Repository.Worktrees.Add", vm.AddWorktree)],
+                worktrees, () => worktrees.Items.Count, fit => worktreesChanged += fit, [HeaderButton("Worktree.Add", "Repository.Worktrees.Add", vm.AddWorktree)],
                 [HeaderButton("Loading", "Repository.Worktrees.Prune", () => _ = vm.PruneWorktreesAsync())]);
 
             // One selection in the sidebar: picking in a list unselects the
@@ -492,8 +496,8 @@ namespace SourceGit.Views
                 () => local.View.SelectedItems = [],
                 () => pinned.View.SelectedItems = [],
                 () => remotes.View.SelectedItems = [],
-                () => tags.SelectedItems = [],
-                () => submodules.SelectedItems = [],
+                () => tags.View.SelectedItems = [],
+                () => submodules.View.SelectedItems = [],
                 () => worktrees.SelectedItems = [],
             };
             void Only(int index)
@@ -506,8 +510,8 @@ namespace SourceGit.Views
             }
             local.View.SelectionChanged += s => { if (s.Count > 0) Only(0); };
             remotes.View.SelectionChanged += s => { if (s.Count > 0) Only(1); };
-            tags.SelectionChanged += s => { if (s.Count > 0) Only(2); };
-            submodules.SelectionChanged += s => { if (s.Count > 0) Only(3); };
+            tags.View.SelectionChanged += s => { if (s.Count > 0) Only(2); };
+            submodules.View.SelectionChanged += s => { if (s.Count > 0) Only(3); };
             worktrees.SelectionChanged += s => { if (s.Count > 0) Only(4); };
             pinned.View.SelectionChanged += s => { if (s.Count > 0) Only(5); };
             return sidebar;
@@ -520,26 +524,28 @@ namespace SourceGit.Views
         /// secondary colour), its name and count in bold, also secondary,
         /// and its buttons at the end (<paramref name="withRows"/>' only
         /// while it has rows, before the others); then its list, while it's
-        /// open.
+        /// open. The lists don't count their rows: <paramref name="rows"/>
+        /// does, and <paramref name="watch"/> is given what to call when
+        /// that may have changed.
         /// </summary>
         private static Row Group(Container sidebar, ViewModels.Repository vm, string icon, string title,
             string countProperty, Func<string> count, string expandedProperty, Func<bool> expanded, Action<bool> setExpanded,
-            ListView list, Node[] buttons, Node[] withRows = null, bool branches = false)
+            Node list, Func<int> rows, Action<Action> watch, Node[] buttons, Node[] withRows = null, bool branches = false)
         {
-            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Thickness(Spacing.Xs, Spacing.None) };
+            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Edges(Spacing.Xs, Spacing.None) };
             header.Shrink = 0;
-            var expander = new Button(App.Text(title)) { IconOnly = true, Style = ButtonStyle.Borderless };
-            expander.Click += () => setExpanded(!expanded());
+            var expander = new Button(App.Text(title)) { IsIconOnly = true, Style = ButtonStyle.Borderless };
+            expander.Clicked += () => setExpanded(!expanded());
             // The whole header opens and closes it, as upstream's toggle
             // button does; the expander is the keyboard's way.
             header.Clicked += () => setExpanded(!expanded());
             header.Add(expander);
-            header.Add(new Icon(Icons.Get(icon)) { Size = 11, Color = Color.SecondaryLabel });
+            header.Add(new SymbolIcon { IconSize = 11, TextColor = SemanticColor.SecondaryLabel }.With(Icons.Get(icon)));
             // One line, as upstream's: a narrow sidebar cuts it off, and
             // the buttons after it keep their room.
-            header.Add(new Text(App.Text(title)) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold, MaxLines = 1 });
-            var counter = new Text { Color = Color.SecondaryLabel, Weight = FontWeight.Bold };
-            Bind.OneWay(vm, countProperty, count, v => counter.Value = v, owner: header);
+            header.Add(new TextBlock(App.Text(title)) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold, MaxLines = 1 });
+            var counter = new TextBlock { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold };
+            Bind.OneWay(vm, countProperty, count, v => counter.Text = v, owner: header);
             header.Add(counter);
             var space = new Column();
             space.Grow = 1;
@@ -554,36 +560,36 @@ namespace SourceGit.Views
             // The branches' grid has no gap: each of its own spaces itself,
             // after the first header.
             if (branches && sidebar.Any())
-                header.Margin = new Thickness(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None);
+                header.Margin = new Edges(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None);
             sidebar.Add(header);
 
             // As tall as its rows, as upstream's: a list mitsuami doesn't
             // size is, however high the platform makes them. When the open
             // groups don't all fit, upstream's tags, submodules and
             // worktrees give up their room first, down to 120 points each
-            // (or, if fewer, their rows at the lists' 24-point estimate,
-            // which a row, its content and Metrics.RowInset, is never
-            // under: a floor above the rows would hold the list taller
-            // than them), and the branches share what's left (Sidebar);
-            // each list then scrolls.
+            // (or, if fewer, their rows at 24 points each, which a row, its
+            // content and Metrics.RowInset, is never under: a floor above
+            // the rows would hold the list taller than them), and the
+            // branches share what's left (Sidebar); each list then scrolls.
             // An open group without rows shows nothing under its header.
             void Fit()
             {
-                list.MinHeight = branches ? 0 : Math.Min(120, list.ItemCount * 24);
+                var count = rows();
+                list.MinHeight = branches ? 0 : Math.Min(120, count * 24);
                 list.Shrink = branches ? 1 : 1000;
-                list.IsVisible = expanded() && list.ItemCount > 0;
+                list.IsHidden = !(expanded() && count > 0);
                 foreach (var button in withRows)
-                    button.IsVisible = list.ItemCount > 0;
+                    button.IsHidden = count == 0;
             }
             Fit();
-            list.ItemsChanged += Fit;
+            watch(Fit);
             Bind.OneWay(vm, expandedProperty, expanded, open =>
             {
-                expander.Icon = open ? Welcome.s_open : Welcome.s_closed;
+                expander.SetIcon(open ? Welcome.s_open : Welcome.s_closed);
                 Fit();
             }, owner: header);
             if (branches)
-                list.Margin = new Thickness(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None);
+                list.Margin = new Edges(Spacing.Xs, Spacing.None, Spacing.None, Spacing.None);
             sidebar.Add(list);
             return header;
         }
@@ -595,12 +601,11 @@ namespace SourceGit.Views
         {
             var button = new Button(App.Text(text))
             {
-                Icon = Icons.Get(icon, 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text(text),
-            };
-            button.Click += command;
+            }.With(Icons.Get(icon, 14));
+            button.Clicked += command;
             return button;
         }
 
@@ -611,24 +616,23 @@ namespace SourceGit.Views
         {
             var button = new MenuButton(App.Text(text))
             {
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text(text),
-                MenuOnOpen = () =>
+                MenuBuilder = () =>
                 [
-                    new MenuItem(App.Text(nameText), () => setByName(true)) { Checked = byName(), Radio = true },
-                    new MenuItem(App.Text(dateText), () => setByName(false)) { Checked = !byName(), Radio = true },
+                    new MenuItem(App.Text(nameText), () => setByName(true)) { IsChecked = byName(), IsRadio = true },
+                    new MenuItem(App.Text(dateText), () => setByName(false)) { IsChecked = !byName(), IsRadio = true },
                 ],
             };
-            Bind.OneWay(vm, property, byName, name => button.Icon = Icons.Get(name ? "OrderByName" : "OrderByTime", 14), owner: button);
+            Bind.OneWay(vm, property, byName, name => button.SetIcon(Icons.Get(name ? "OrderByName" : "OrderByTime", 14)), owner: button);
             return button;
         }
 
-        /// <summary>A refresh brings new tags, submodules and worktrees,
-        /// and a row stays while its key does: menus act on what's at its
-        /// key now.</summary>
         /// <summary>The tags selected, the row right-clicked among them (or
-        /// alone if it isn't), as upstream's menus take them.</summary>
+        /// alone if it isn't), as upstream's menus take them. A refresh
+        /// brings new tags, submodules and worktrees, and the selection can
+        /// still hold the old ones: menus act on what has their names now.</summary>
         private static IReadOnlyList<MenuEntry> TagsMenu(ViewModels.Repository vm, TreeView<object> list, object item)
         {
             if (TagOf(item) is not { } clicked)
@@ -653,80 +657,88 @@ namespace SourceGit.Views
             _ => null,
         };
 
-        private static string TagKey(object item) => item switch
-        {
-            ViewModels.TagTreeNode { IsFolder: true } n => $"folder {n.FullPath}",
-            _ when TagOf(item) is { } tag => $"tag {tag.Name}",
-            _ => item.GetHashCode().ToString(),
-        };
-
-        private static string SubmoduleKey(object item) => item switch
-        {
-            ViewModels.SubmoduleTreeNode n => $"{(n.IsFolder ? "folder" : "module")} {n.FullPath}",
-            Models.Submodule m => $"module {m.Path}",
-            _ => item.GetHashCode().ToString(),
-        };
-
         /// <summary>Upstream's toggle in a group's header: its items as a
         /// tree of their folders, or a list.</summary>
         private static Node TreeToggle(ViewModels.Repository vm, string property, Func<bool> get, Action<bool> set, string tip)
         {
             var toggle = new ToggleButton(App.Text(tip))
             {
-                Icon = Icons.Get("Tree", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text(tip),
-            };
+            }.With(Icons.Get("Tree", 12));
             Bind.OneWay(vm, property, get, on => toggle.IsChecked = on, owner: toggle);
-            toggle.Changed += set;
+            toggle.Toggled += set;
             return toggle;
         }
 
-        /// <summary>Shows upstream's nodes in the platform's tree: the top
-        /// ones, their children, and the folders open.</summary>
-        private static void ShowTree<T>(TreeView<object> view, IEnumerable<T> roots, Func<T, bool> isFolder,
-            Func<T, bool> isOpen, Func<T, IEnumerable<T>> children)
+        /// <summary>
+        /// A sidebar group's tree (the tags, the submodules): upstream's
+        /// nodes in the platform's tree, the folders open as upstream has
+        /// them. The tree doesn't count its rows: this does, from the nodes
+        /// and the open folders, for the sidebar to size the group.
+        /// </summary>
+        private sealed class ItemTree(Func<object, Node> row, Func<object, IEnumerable<object>> children)
         {
-            var open = new List<object>();
-            void Collect(IEnumerable<T> nodes)
-            {
-                foreach (var node in nodes)
-                {
-                    if (!isFolder(node))
-                        continue;
-                    if (isOpen(node))
-                        open.Add(node);
-                    Collect(children(node));
-                }
-            }
-            Collect(roots);
-            view.Roots = roots.Cast<object>().ToList();
-            view.ExpandedItems = open;
-        }
+            private Func<List<object>> _open = () => [];
+            private Func<int> _count = () => 0;
 
-        /// <summary>Upstream's folders follow the user's opening and closing
-        /// in the platform's tree: each one that changed is toggled, as
-        /// upstream's toggle does, which remembers it.</summary>
-        private static void Follow<T>(IReadOnlyList<object> open, IEnumerable<T> roots, Func<T, bool> isFolder,
-            Func<T, bool> isOpen, Func<T, IEnumerable<T>> children, Action<T> toggle)
-        {
-            var now = open.ToHashSet();
-            var changed = new List<T>();
-            void Collect(IEnumerable<T> nodes)
+            public TreeView<object> View { get; } = new(row, children);
+
+            /// <summary>The rows showing: the top nodes, and the children of
+            /// each open folder.</summary>
+            public int RowCount => _count();
+
+            public event Action RowsChanged;
+
+            /// <summary>Shows upstream's nodes: the top ones, their
+            /// children, and the folders open.</summary>
+            public void Show<T>(IReadOnlyList<T> roots, Func<T, bool> isFolder, Func<T, bool> isOpen, Func<T, IEnumerable<T>> children)
             {
-                foreach (var node in nodes)
+                List<object> Open()
                 {
-                    if (!isFolder(node))
-                        continue;
-                    if (isOpen(node) != now.Contains(node))
-                        changed.Add(node);
-                    Collect(children(node));
+                    var open = new List<object>();
+                    void Collect(IEnumerable<T> nodes)
+                    {
+                        foreach (var node in nodes)
+                        {
+                            if (!isFolder(node))
+                                continue;
+                            if (isOpen(node))
+                                open.Add(node);
+                            Collect(children(node));
+                        }
+                    }
+                    Collect(roots);
+                    return open;
                 }
+                int Count(IEnumerable<T> nodes)
+                {
+                    var count = 0;
+                    foreach (var node in nodes)
+                    {
+                        count++;
+                        if (isFolder(node) && isOpen(node))
+                            count += Count(children(node));
+                    }
+                    return count;
+                }
+                _open = Open;
+                _count = () => Count(roots);
+                View.Roots = roots.Cast<object>().ToList();
+                View.Expand(Open());
+                RowsChanged?.Invoke();
             }
-            Collect(roots);
-            foreach (var node in changed)
-                toggle(node);
+
+            /// <summary>Upstream opened or closed a folder: the tree does.</summary>
+            public void Reopen()
+            {
+                View.Expand(_open());
+                RowsChanged?.Invoke();
+            }
+
+            /// <summary>The user opened or closed a folder in the tree.</summary>
+            public void Recount() => RowsChanged?.Invoke();
         }
 
         /// <summary>A tag's row, or a folder of tags with its count, after
@@ -734,15 +746,15 @@ namespace SourceGit.Views
         private static Node TagRow(ViewModels.Repository vm, object item, Func<IReadOnlyList<MenuEntry>> menu)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.HoverRow(Spacing.Lg, Spacing.Xs) };
-            row.ContextMenuOnOpen = menu;
+            row.ContextMenuBuilder = menu;
             if (item is ViewModels.TagTreeNode { IsFolder: true } node)
             {
                 Folder(row, node, () => node.IsExpanded, node.FullPath.Split('/')[^1], node.TagsCount);
                 return row;
             }
             var tag = TagOf(item);
-            row.Add(new Icon(Icons.Get("Tag")) { Size = 12 });
-            var name = new Text(item is ViewModels.TagTreeNode n ? n.FullPath.Split('/')[^1] : tag.Name) { MaxLines = 1 };
+            row.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Tag")));
+            var name = new TextBlock(item is ViewModels.TagTreeNode n ? n.FullPath.Split('/')[^1] : tag.Name) { MaxLines = 1 };
             name.Grow = 1;
             name.Shrink = 1;
             name.MinWidth = 0;
@@ -762,16 +774,16 @@ namespace SourceGit.Views
         /// it is, its name and count.</summary>
         private static void Folder(Container row, System.ComponentModel.INotifyPropertyChanged node, Func<bool> open, string name, string count)
         {
-            var icon = new Icon(Icons.Get("Folder")) { Size = 12 };
+            var icon = new SymbolIcon { IconSize = 12 }.With(Icons.Get("Folder"));
             row.Add(icon);
             // The row stays as the folder opens and closes.
-            Bind.OneWay(node, "IsExpanded", open, now => icon.Vector = Icons.Get(now ? "Folder.Open" : "Folder"), owner: row);
-            var text = new Text(name) { MaxLines = 1 };
+            Bind.OneWay(node, "IsExpanded", open, now => icon.SetIcon(Icons.Get(now ? "Folder.Open" : "Folder")), owner: row);
+            var text = new TextBlock(name) { MaxLines = 1 };
             text.Shrink = 1;
             text.MinWidth = 0;
             row.Add(text);
             if (!string.IsNullOrEmpty(count))
-                row.Add(new Text(count) { Color = Color.SecondaryLabel });
+                row.Add(new TextBlock(count) { TextColor = SemanticColor.SecondaryLabel });
         }
 
         /// <summary>A submodule's row, or a folder of them.</summary>
@@ -791,22 +803,22 @@ namespace SourceGit.Views
             };
             if (submodule == null)
                 return row;
-            row.Add(new Icon(Icons.Get("Submodule")) { Size = 12 });
-            row.Add(new Text(item is ViewModels.SubmoduleTreeNode ? submodule.Path.Split('/')[^1] : submodule.Path) { MaxLines = 1 });
+            row.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Submodule")));
+            row.Add(new TextBlock(item is ViewModels.SubmoduleTreeNode ? submodule.Path.Split('/')[^1] : submodule.Path) { MaxLines = 1 });
             row.ToolTip = submodule.Path;
             var path = submodule.Path;
-            row.ContextMenuOnOpen = () => vm.Submodules?.Find(s => s.Path == path) is { } now ? SidebarMenus.Submodule(vm, now) : [];
+            row.ContextMenuBuilder = () => vm.Submodules?.Find(s => s.Path == path) is { } now ? SidebarMenus.Submodule(vm, now) : [];
             return row;
         }
 
         private static Node WorktreeRow(ViewModels.Repository vm, ViewModels.Worktree worktree)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Lg) };
-            row.Add(new Icon(Icons.Get("Worktree")) { Size = 12 });
-            row.Add(new Text(worktree.Name));
+            row.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Worktree")));
+            row.Add(new TextBlock(worktree.Name));
             row.ToolTip = worktree.FullPath;
             var path = worktree.FullPath;
-            row.ContextMenuOnOpen = () => vm.Worktrees?.Find(w => w.FullPath == path) is { } now ? SidebarMenus.Worktree(vm, now) : [];
+            row.ContextMenuBuilder = () => vm.Worktrees?.Find(w => w.FullPath == path) is { } now ? SidebarMenus.Worktree(vm, now) : [];
             return row;
         }
 
@@ -821,17 +833,17 @@ namespace SourceGit.Views
         {
             var bar = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Bar };
             bar.Shrink = 0;
-            bar.Add(new Tint { Inset = new Thickness(0) });
-            var text = new Text { Weight = FontWeight.Bold, MaxLines = 1 };
+            bar.Add(Tint());
+            var text = new TextBlock { FontWeight = FontWeight.Bold, MaxLines = 1 };
             text.Grow = 1;
             text.Width = 0;
             bar.Add(text);
-            var spinner = new Spinner();
+            var spinner = new Spinner { IsRunning = true };
             bar.Add(spinner);
             Button Command(string title, string subcmd)
             {
                 var button = new Button(App.Text(title));
-                button.Click += async () =>
+                button.Clicked += async () =>
                 {
                     if (!vm.IsBisectCommandRunning && vm.CanCreatePopup())
                         await vm.ExecBisectCommandAsync(subcmd);
@@ -848,7 +860,7 @@ namespace SourceGit.Views
             {
                 var state = vm.BisectState;
                 var running = vm.IsBisectCommandRunning;
-                bar.IsVisible = state != Models.BisectState.None;
+                bar.IsHidden = state == Models.BisectState.None;
                 var message = state switch
                 {
                     Models.BisectState.WaitingForFirstBad => App.Text("Bisect.WaitingForFirstBad"),
@@ -857,12 +869,12 @@ namespace SourceGit.Views
                     Models.BisectState.WaitingForMark => App.Text("Bisect.WaitingForMark"),
                     _ => "",
                 };
-                text.Value = message;
+                text.Text = message;
                 text.ToolTip = message;
-                spinner.IsVisible = running;
+                spinner.IsHidden = !running;
                 bad.IsEnabled = !running && state != Models.BisectState.WaitingForCheckoutAnother;
                 good.IsEnabled = !running && state is not (Models.BisectState.WaitingForFirstBad or Models.BisectState.WaitingForCheckoutAnother);
-                skip.IsVisible = state == Models.BisectState.WaitingForMark;
+                skip.IsHidden = state != Models.BisectState.WaitingForMark;
                 skip.IsEnabled = !running;
                 abort.IsEnabled = !running;
             }
@@ -884,33 +896,33 @@ namespace SourceGit.Views
         {
             var bar = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Bar };
             bar.Shrink = 0;
-            bar.Add(new Tint { Inset = new Thickness(0) });
+            bar.Add(Tint());
             var what = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
             what.Grow = 1;
             what.Width = 0;
-            var text = new Text { Weight = FontWeight.Bold, MaxLines = 1 };
+            var text = new TextBlock { FontWeight = FontWeight.Bold, MaxLines = 1 };
             text.Shrink = 1;
             text.MinWidth = 0;
             what.Add(text);
-            var head = new Text { Weight = FontWeight.Bold, MaxLines = 1, Color = Color.Rgba(255, 140, 0) };
+            var head = new TextBlock { FontWeight = FontWeight.Bold, MaxLines = 1, TextColor = Color.FromRgb(255, 140, 0) };
             head.Shrink = 0;
             what.Add(head);
             // A merge's: the source, an arrow, the current branch.
-            var arrow = new Text("→") { Weight = FontWeight.Bold };
+            var arrow = new TextBlock("→") { FontWeight = FontWeight.Bold };
             what.Add(arrow);
-            var current = new Text { Weight = FontWeight.Bold, MaxLines = 1, Color = Color.Rgba(255, 140, 0) };
+            var current = new TextBlock { FontWeight = FontWeight.Bold, MaxLines = 1, TextColor = Color.FromRgb(255, 140, 0) };
             what.Add(current);
             bar.Add(what);
-            var spinner = new Spinner();
+            var spinner = new Spinner { IsRunning = true };
             bar.Add(spinner);
             var skip = new Button(Popups.ButtonText("Repository.Skip"));
-            skip.Click += () => _ = vm.SkipMergeAsync();
+            skip.Clicked += () => _ = vm.SkipMergeAsync();
             bar.Add(skip);
             var resolve = new Button(Popups.ButtonText("Repository.Resolve"));
-            resolve.Click += () => vm.SelectedViewIndex = 1;
+            resolve.Clicked += () => vm.SelectedViewIndex = 1;
             bar.Add(resolve);
             var abort = new Button(Popups.ButtonText("Repository.Abort"));
-            abort.Click += () => _ = vm.AbortMergeAsync();
+            abort.Clicked += () => _ = vm.AbortMergeAsync();
             bar.Add(abort);
 
             static string Tip(Models.Commit commit) =>
@@ -918,7 +930,7 @@ namespace SourceGit.Views
             void Show()
             {
                 var context = vm.InProgressContext;
-                bar.IsVisible = context != null;
+                bar.IsHidden = context == null;
                 var (message, commit, name) = context switch
                 {
                     ViewModels.CherryPickInProgress c => ($"{App.Text("InProgress.CherryPick")} {App.Text("InProgress.CherryPick.Head")}", c.Head, null),
@@ -929,22 +941,22 @@ namespace SourceGit.Views
                     ViewModels.AmInProgress a => ($"{App.Text("InProgress.Am")} {a.Progress}", null, null),
                     _ => ("", (Models.Commit)null, (string)null),
                 };
-                text.Value = message;
-                head.IsVisible = commit != null;
+                text.Text = message;
+                head.IsHidden = commit == null;
                 if (commit != null)
                 {
-                    head.Value = name ?? (commit.SHA.Length > 10 ? commit.SHA[..10] : commit.SHA);
-                    head.Style = name == null ? TextStyle.Monospace : TextStyle.Body;
+                    head.Text = name ?? (commit.SHA.Length > 10 ? commit.SHA[..10] : commit.SHA);
+                    head.TextStyle = name == null ? TextStyle.Monospace : TextStyle.Body;
                     head.ToolTip = Tip(commit);
                 }
-                arrow.IsVisible = current.IsVisible = context is ViewModels.MergeInProgress;
+                arrow.IsHidden = current.IsHidden = context is not ViewModels.MergeInProgress;
                 if (context is ViewModels.MergeInProgress merge)
-                    current.Value = merge.Current;
-                skip.IsVisible = context is ViewModels.CherryPickInProgress or ViewModels.RevertInProgress
-                    || context is ViewModels.RebaseInProgress { StoppedAt: not null } or ViewModels.AmInProgress { CanSkip: true };
-                resolve.IsVisible = !vm.IsWorkingCopyVisible;
+                    current.Text = merge.Current;
+                skip.IsHidden = !(context is ViewModels.CherryPickInProgress or ViewModels.RevertInProgress
+                    || context is ViewModels.RebaseInProgress { StoppedAt: not null } or ViewModels.AmInProgress { CanSkip: true });
+                resolve.IsHidden = vm.IsWorkingCopyVisible;
                 var busy = vm.IsSkippingOrAbortingMerge;
-                spinner.IsVisible = busy;
+                spinner.IsHidden = !busy;
                 skip.IsEnabled = !busy;
                 abort.IsEnabled = !busy;
             }
@@ -956,10 +968,13 @@ namespace SourceGit.Views
         /// <summary>Behind the bisect and in-progress bars, upstream's
         /// conflict colour (a pale yellow in its light theme, a dark amber
         /// in its dark one): amber at a quarter over the window.</summary>
-        private sealed class Tint() : DrawnWidget("BisectBar", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) => canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.Rgba(255, 196, 0, 64));
-        }
+        private static DrawnView Tint() =>
+            new(default, (canvas, size) => canvas.FillRect(new Rect(0, 0, size.Width, size.Height), Color.FromRgb(255, 196, 0, 64)))
+            {
+                DebugName = "BisectBar",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
 
         /// <summary>The page the rail picks: the history, the local changes
         /// or the stashes.</summary>
@@ -983,11 +998,28 @@ namespace SourceGit.Views
 
             Bind.OneWay(vm, nameof(vm.SelectedViewIndex), () => vm.SelectedViewIndex, i =>
             {
-                history.IsVisible = i == 0;
-                changes.IsVisible = i == 1;
-                stashes.IsVisible = i == 2;
+                history.IsHidden = i != 0;
+                changes.IsHidden = i != 1;
+                stashes.IsHidden = i != 2;
             }, owner: page);
             return page;
+        }
+    }
+
+    /// <summary>An icon set where an initializer's <c>Icon =</c> was: the
+    /// vector icons are set by a call now.</summary>
+    file static class IconInit
+    {
+        public static T With<T>(this T node, VectorIcon icon) where T : Node
+        {
+            switch (node)
+            {
+                case Button b: b.SetIcon(icon); break;
+                case ToggleButton t: t.SetIcon(icon); break;
+                case MenuButton m: m.SetIcon(icon); break;
+                case SymbolIcon s: s.SetIcon(icon); break;
+            }
+            return node;
         }
     }
 }

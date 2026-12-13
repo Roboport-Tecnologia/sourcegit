@@ -29,15 +29,14 @@ namespace SourceGit.Views
             var window = Open(App.Text("DirHistories"));
             var column = Page(window, "Folder.Open", vm, nameof(vm.Title), () => vm.Title);
 
-            var split = new Split { Position = 300 };
+            var split = new SplitView { Value = 300 };
             split.Grow = 1;
             split.MinHeight = 0;
-            var list = new ListView<Models.Commit>(c => c.SHA,
-                c => Row(c.Author, c.SHA, c.AuthorTime, c.Subject, () => vm.NavigateToCommit(c), () => vm.GetCommitFullMessage(c)),
-                itemAnimations: false)
+            var list = new ListView<Models.Commit>(
+                c => Row(c.Author, c.SHA, c.AuthorTime, c.Subject, () => vm.NavigateToCommit(c), () => vm.GetCommitFullMessage(c)))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 48,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
             };
             Bind.OneWay(vm, nameof(vm.Commits), () => vm.Commits, c => list.Items = c ?? [], owner: list);
             Bind.OneWay(vm, nameof(vm.SelectedCommit), () => vm.SelectedCommit, c =>
@@ -60,21 +59,20 @@ namespace SourceGit.Views
             var window = Open(App.Text("FileHistory"));
             var column = Page(window, "File", vm, nameof(vm.Title), () => vm.Title);
 
-            var split = new Split { Position = 300 };
+            var split = new SplitView { Value = 300 };
             split.Grow = 1;
             split.MinHeight = 0;
-            var list = new ListView<Models.FileVersion>(v => v.SHA,
-                v => Row(v.Author, v.SHA, v.AuthorTime, v.Subject, () => vm.NavigateToCommit(v), () => vm.GetCommitFullMessage(v)),
-                SelectionMode.Multiple, itemAnimations: false)
+            var list = new ListView<Models.FileVersion>(
+                v => Row(v.Author, v.SHA, v.AuthorTime, v.Subject, () => vm.NavigateToCommit(v), () => vm.GetCommitFullMessage(v)))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 48,
+                SelectionMode = SelectionMode.Multiple,
+                ListStyle = ListStyle.Framed,
             };
             Bind.OneWay(vm, nameof(vm.Revisions), () => vm.Revisions, r => list.Items = r ?? [], owner: list);
             list.SelectionChanged += selected => vm.SelectedRevisions = [.. selected];
             split.Add(Loading(list, vm, nameof(vm.IsLoading), () => vm.IsLoading));
 
-            var detail = new Column { AlignItems = Align.Stretch, Padding = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
+            var detail = new Column { AlignItems = Align.Stretch, Padding = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
             detail.Grow = 1;
             detail.MinWidth = 0;
             Node shown = null;
@@ -154,7 +152,7 @@ namespace SourceGit.Views
 
         private static Window Open(string title)
         {
-            var window = Shown = new Window(title, 1280, 720);
+            var window = Shown = new Window(title, new Size(1280, 720));
             window.Closed += () =>
             {
                 if (Shown == window)
@@ -170,9 +168,9 @@ namespace SourceGit.Views
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Sm, Padding = Spacing.Md };
             column.Grow = 1;
             var heading = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            heading.Add(new Icon(Icons.Get(icon)) { Size = 14 });
-            var text = new Text { Weight = FontWeight.Bold, Selectable = true };
-            Bind.OneWay(vm, property, title, t => text.Value = t ?? "", owner: text);
+            heading.Add(Symbol(icon, 14));
+            var text = new TextBlock { FontWeight = FontWeight.Bold, IsSelectable = true };
+            Bind.OneWay(vm, property, title, t => text.Text = t ?? "", owner: text);
             heading.Add(text);
             column.Add(heading);
             column.Add(new Separator());
@@ -184,17 +182,17 @@ namespace SourceGit.Views
         /// loads.</summary>
         private static Node Loading(ListView list, System.ComponentModel.INotifyPropertyChanged vm, string property, Func<bool> loading)
         {
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             area.MinWidth = 300;
             list.Grow = 1;
             list.MinHeight = 0;
             area.Add(list);
-            var spinner = new Spinner { AlignSelf = Align.Center };
+            var spinner = new Spinner { IsRunning = true, AlignSelf = Align.Center };
             area.Add(spinner);
             Bind.OneWay(vm, property, loading, busy =>
             {
-                spinner.IsVisible = busy;
-                list.IsVisible = !busy;
+                spinner.IsHidden = !busy;
+                list.IsHidden = busy;
             }, owner: area);
             return area;
         }
@@ -207,33 +205,33 @@ namespace SourceGit.Views
             var column = new Column { Gap = Spacing.Xs, Padding = Metrics.ListRow() };
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
             top.Add(new Avatar(16, menu: false) { User = author }.View);
-            var name = new Text(author.Name) { MaxLines = 1 };
+            var name = new TextBlock(author.Name) { MaxLines = 1 };
             name.Grow = 1;
             name.Shrink = 1;
             name.MinWidth = 0;
             top.Add(name);
             var link = new Row();
-            link.Add(new Text(sha[..10]) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0) });
+            link.Add(new TextBlock(sha[..10]) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
             link.Clicked += navigate;
             link.ToolTip = sha;
             link.Shrink = 0;
             top.Add(link);
             // The author's name gives way; the time keeps its one line.
-            var when = new Text(Models.DateTimeFormat.Format(time)) { Color = Color.SecondaryLabel, MaxLines = 1 };
+            var when = new TextBlock(Models.DateTimeFormat.Format(time)) { TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 };
             when.Shrink = 0;
             top.Add(when);
             column.Add(top);
-            var line = new Text(subject) { MaxLines = 1 };
+            var line = new TextBlock(subject) { MaxLines = 1 };
             column.Add(line);
             // The full message is git's to tell; asked for once the row shows.
             var gone = false;
-            column.Forgotten += () => gone = true;
+            column.Destroyed += () => gone = true;
             _ = Task.Run(message).ContinueWith(t =>
             {
                 if (t.IsCompletedSuccessfully)
                     Application.Post(() =>
                     {
-                        if (!gone)
+                        if (!gone && !column.IsDestroyed)
                             line.ToolTip = t.Result;
                     });
             });
@@ -246,15 +244,16 @@ namespace SourceGit.Views
         {
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Sm };
             column.Grow = 1;
-            var tabs = new Tabs();
+            var tabs = new TabView();
             tabs.Grow = 1;
             tabs.MinHeight = 0;
             var change = new Column { AlignItems = Align.Stretch };
             var content = new Column { AlignItems = Align.Stretch };
-            tabs.Add(Popups.ButtonText("FileHistory.FileChange"), change);
-            tabs.Add(Popups.ButtonText("FileHistory.FileContent"), content);
+            tabs.Add(change);
+            tabs.Add(content);
+            tabs.TabTitles = [Popups.ButtonText("FileHistory.FileChange"), Popups.ButtonText("FileHistory.FileContent")];
             tabs.SelectedIndex = vm.IsDiffMode ? 0 : 1;
-            tabs.Changed += index => vm.IsDiffMode = index == 0;
+            tabs.SelectionChanged += index => vm.IsDiffMode = index == 0;
             // Each tab keeps its editor from one revision to the next.
             var filePane = new CodePane();
             content.Add(filePane.Node);
@@ -281,13 +280,13 @@ namespace SourceGit.Views
                 }
             }, owner: tabs);
             column.Add(tabs);
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var reset = new Button(App.Text("ChangeCM.CheckoutThisRevision"));
             // Upstream's alert once it's done.
-            reset.Click += async () =>
+            reset.Clicked += async () =>
             {
                 await vm.ResetToSelectedRevisionAsync();
-                await Dialogs.Alert(Shown, "Reset to selected revision successfully.", "", [Popups.ButtonText("Sure")]);
+                await Dialogs.AlertAsync("Reset to selected revision successfully.", "", AlertStyle.Info, [Popups.ButtonText("Sure")], Shown);
             };
             buttons.Add(reset);
             column.Add(buttons);
@@ -300,8 +299,8 @@ namespace SourceGit.Views
         {
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs };
             column.Grow = 1;
-            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Thickness(Spacing.Xs, Spacing.Xs) };
-            var path = new Text(file.Path) { Style = TextStyle.Caption, MaxLines = 1 };
+            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Edges(Spacing.Xs, Spacing.Xs) };
+            var path = new TextBlock(file.Path) { TextStyle = TextStyle.Caption, MaxLines = 1 };
             path.Grow = 1;
             path.Shrink = 1;
             path.MinWidth = 0;
@@ -310,12 +309,12 @@ namespace SourceGit.Views
             {
                 var open = new Button(App.Text("Open"))
                 {
-                    Icon = Icons.Get("OpenWith", 12),
-                    IconOnly = true,
+                    IsIconOnly = true,
                     Style = ButtonStyle.Borderless,
                     ToolTip = App.Text("Open"),
                 };
-                open.Click += () => _ = vm.OpenWithDefaultEditorAsync();
+                open.SetIcon(Icons.Get("OpenWith", 12));
+                open.Clicked += () => _ = vm.OpenWithDefaultEditorAsync();
                 header.Add(open);
             }
             column.Add(header);
@@ -340,25 +339,25 @@ namespace SourceGit.Views
             header.Add(Side(vm, nameof(vm.StartPoint), () => vm.StartPoint));
             var swap = new Button(App.Text("Diff.SwapCommits"))
             {
-                Icon = Icons.Get("Compare", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.SwapCommits"),
             };
+            swap.SetIcon(Icons.Get("Compare", 16));
             swap.AlignSelf = Align.Center;
-            swap.Click += vm.Swap;
+            swap.Clicked += vm.Swap;
             header.Add(swap);
             header.Add(Side(vm, nameof(vm.EndPoint), () => vm.EndPoint));
             var patch = new Button(App.Text("Diff.SaveAsPatch"))
             {
-                Icon = Icons.Get("Save", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.SaveAsPatch"),
             };
-            patch.Click += async () =>
+            patch.SetIcon(Icons.Get("Save", 16));
+            patch.Clicked += async () =>
             {
-                if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is { } file)
+                if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", null, null, App.MainWindow) is { } file)
                     await vm.SaveAsPatch(file);
             };
             patch.AlignSelf = Align.Center;
@@ -380,25 +379,39 @@ namespace SourceGit.Views
                     return;
                 var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
                 top.Add(new Avatar(16, menu: false) { User = version.Author }.View);
-                var author = new Text(version.Author.Name) { MaxLines = 1 };
+                var author = new TextBlock(version.Author.Name) { MaxLines = 1 };
                 author.Shrink = 1;
                 author.MinWidth = 0;
                 top.Add(author);
-                top.Add(new Text(version.SHA[..10]) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0) });
-                top.Add(new Text(Models.DateTimeFormat.Format(version.AuthorTime)) { Color = Color.SecondaryLabel });
+                top.Add(new TextBlock(version.SHA[..10]) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
+                top.Add(new TextBlock(Models.DateTimeFormat.Format(version.AuthorTime)) { TextColor = SemanticColor.SecondaryLabel });
                 holder.Add(top);
-                holder.Add(new Text(version.Subject) { MaxLines = 1 });
+                holder.Add(new TextBlock(version.Subject) { MaxLines = 1 });
             }, owner: holder);
-            return RevisionCompare.Card(Color.Separator, holder);
+            return RevisionCompare.Card(SemanticColor.Separator, holder);
         }
 
         /// <summary>Upstream's empty side: its history icon.</summary>
         private static Node Empty()
         {
-            var column = new Column { AlignItems = Align.Center, Justify = Justify.Center };
+            var column = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center };
             column.Grow = 1;
-            column.Add(new Icon(Icons.Get("Histories")) { Size = 64, Color = Color.SecondaryLabel });
+            column.Add(Symbol("Histories", 64, SemanticColor.SecondaryLabel));
             return column;
+        }
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
         }
     }
 }

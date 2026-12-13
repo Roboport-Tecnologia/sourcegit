@@ -29,7 +29,7 @@ namespace SourceGit.Tests
 
             public Page(string text)
             {
-                _window = new Window("Message", 400, 200);
+                _window = new Window("Message", new Size(400, 200));
                 var column = new Column { AlignItems = Align.Stretch };
                 Editor = new Views.MessageEditor(text, "Enter a message");
                 Editor.Code.PluginEvent += (name, json) => Events.Add((name, JsonNode.Parse(json)));
@@ -41,7 +41,7 @@ namespace SourceGit.Tests
             public Task Shown(int times = 1) =>
                 Check.Until("the message to show", () => Events.Count(e => e.Name == "shown") >= times);
 
-            public void Type(string keys) => Host.Command(Editor.Code.EditorId, $"normal! {keys}");
+            public void Type(string keys) => Host.Command(Editor.Code.Editor, $"normal! {keys}");
 
             public void Dispose() => _window.Destroy();
         }
@@ -98,7 +98,7 @@ namespace SourceGit.Tests
             await page.Shown();
             page.Type("ifix");
             await Check.Until("the app to hear it", () => page.Editor.Text == "fix");
-            Host.Command(page.Editor.Code.EditorId, "q");
+            Host.Command(page.Editor.Code.Editor, "q");
             await page.Shown(2);
             Check.Equal("fix", page.Editor.Text);
             // The new editor has it: typing goes on from it, and what it says is the whole text.

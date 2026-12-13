@@ -26,10 +26,10 @@ namespace SourceGit.Views
         {
             var button = new MenuButton(App.Text("Repository.FilterCommits"))
             {
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.FilterCommits"),
-                MenuOnOpen = () => Menu(mode(), set),
+                MenuBuilder = () => Menu(mode(), set),
             };
             button.Shrink = 0;
             var slot = new Row { AlignItems = Align.Center };
@@ -40,15 +40,15 @@ namespace SourceGit.Views
             void Show()
             {
                 var now = mode();
-                button.Icon = Icons.Get(now switch
+                button.SetIcon(Icons.Get(now switch
                 {
                     Models.FilterMode.Included => "Filter",
                     Models.FilterMode.Excluded => "EyeClose",
                     _ => "Eye",
-                }, 12);
-                button.IsVisible = over || now != Models.FilterMode.None;
+                }, 12));
+                button.IsHidden = !(over || now != Models.FilterMode.None);
             }
-            row.Hover += o =>
+            row.HoverChanged += o =>
             {
                 over = o;
                 Show();
@@ -66,12 +66,12 @@ namespace SourceGit.Views
             if (current != Models.FilterMode.None)
             {
                 menu.Add(new MenuItem(App.Text("Repository.FilterCommits.Default"), () => set(Models.FilterMode.None)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("Repository.FilterCommits.Include"), () => set(Models.FilterMode.Included))
-            { Enabled = current != Models.FilterMode.Included });
+            { IsEnabled = current != Models.FilterMode.Included });
             menu.Add(new MenuItem(App.Text("Repository.FilterCommits.Exclude"), () => set(Models.FilterMode.Excluded))
-            { Enabled = current != Models.FilterMode.Excluded });
+            { IsEnabled = current != Models.FilterMode.Excluded });
             return menu;
         }
     }

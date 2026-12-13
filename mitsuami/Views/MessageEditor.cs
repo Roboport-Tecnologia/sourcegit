@@ -58,7 +58,7 @@ namespace SourceGit.Views
             File.WriteAllText(file, "");
             _code = new CodeView(file);
             _code.PluginEvent += OnPluginEvent;
-            _code.Node.Forgotten += () =>
+            _code.Node.Destroyed += () =>
             {
                 try
                 {

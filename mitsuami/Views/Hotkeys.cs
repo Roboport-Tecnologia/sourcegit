@@ -25,7 +25,7 @@ namespace SourceGit.Views
         {
             if (s_shown != null)
                 return;
-            var window = s_shown = new Window(App.Text("Hotkeys"), 520, 600);
+            var window = s_shown = new Window(App.Text("Hotkeys"), new Size(520, 600));
             window.Closed += () => s_shown = null;
             var scroll = new ScrollView();
             scroll.Grow = 1;
@@ -41,28 +41,28 @@ namespace SourceGit.Views
                 .ToList();
             sections.Add((App.Text("WorkingCopy"),
             [
-                (App.Text("Hotkeys.Repo.Commit"), Shortcut.Of(Key.Enter).WithPrimary()),
-                (App.Text("Hotkeys.Repo.CommitWithAutoStage"), Shortcut.Of(Key.Enter).WithPrimary().WithShift()),
-                (App.Text("Hotkeys.Repo.CommitAndPush"), Shortcut.Of(Key.Enter).WithPrimary().WithAlt()),
+                (App.Text("Hotkeys.Repo.Commit"), new Shortcut(Key.Enter, ShortcutModifierFlags.Primary)),
+                (App.Text("Hotkeys.Repo.CommitWithAutoStage"), new Shortcut(Key.Enter, ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift)),
+                (App.Text("Hotkeys.Repo.CommitAndPush"), new Shortcut(Key.Enter, ShortcutModifierFlags.Primary | ShortcutModifierFlags.Alt)),
             ]));
             var first = true;
             foreach (var (title, keys) in sections)
             {
                 if (keys.Count == 0)
                     continue;
-                var heading = new Text(title) { Weight = FontWeight.Bold, Color = Color.SecondaryLabel };
+                var heading = new TextBlock(title) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel };
                 if (!first)
-                    heading.Margin = new Thickness(Spacing.Lg, Spacing.None, Spacing.None, Spacing.None);
+                    heading.Margin = new Edges(Spacing.Lg, Spacing.None, Spacing.None, Spacing.None);
                 first = false;
                 column.Add(heading);
                 foreach (var (name, key) in keys)
                 {
                     var row = new Row { Gap = Spacing.Md, AlignItems = Align.Center };
-                    var keyText = new Text(Format(key)) { Weight = FontWeight.Semibold };
+                    var keyText = new TextBlock(Format(key)) { FontWeight = FontWeight.Semibold };
                     keyText.Width = 150;
                     keyText.Shrink = 0;
                     row.Add(keyText);
-                    var text = new Text(name) { MaxLines = 1 };
+                    var text = new TextBlock(name) { MaxLines = 1 };
                     text.Shrink = 1;
                     text.MinWidth = 0;
                     row.Add(text);
@@ -85,28 +85,31 @@ namespace SourceGit.Views
             var mac = OperatingSystem.IsMacOS();
             var name = key.Key switch
             {
-                Key.Char => key.Code == ',' ? "," : char.ToUpperInvariant((char)key.Code).ToString(),
+                Key.Character => key.Character == ',' ? "," : char.ToUpperInvariant(key.Character).ToString(),
                 Key.Enter => mac ? "↩" : "Enter",
                 Key.Tab => mac ? "⇥" : "Tab",
                 Key.Up => mac ? "↑" : "Up",
                 Key.Down => mac ? "↓" : "Down",
                 Key.Left => mac ? "←" : "Left",
                 Key.Right => mac ? "→" : "Right",
-                Key.F => $"F{key.Code}",
+                Key.Function => $"F{(int)key.Character}",
                 var other => other.ToString(),
             };
+            var primary = key.Modifiers.HasFlag(ShortcutModifierFlags.Primary);
+            var alt = key.Modifiers.HasFlag(ShortcutModifierFlags.Alt);
+            var shift = key.Modifiers.HasFlag(ShortcutModifierFlags.Shift);
             if (mac)
             {
                 var symbols = new StringBuilder();
-                if (key.Alt) symbols.Append('⌥');
-                if (key.Shift) symbols.Append('⇧');
-                if (key.Primary) symbols.Append('⌘');
+                if (alt) symbols.Append('⌥');
+                if (shift) symbols.Append('⇧');
+                if (primary) symbols.Append('⌘');
                 return symbols + name;
             }
             var parts = new List<string>();
-            if (key.Primary) parts.Add("Ctrl");
-            if (key.Alt) parts.Add("Alt");
-            if (key.Shift) parts.Add("Shift");
+            if (primary) parts.Add("Ctrl");
+            if (alt) parts.Add("Alt");
+            if (shift) parts.Add("Shift");
             parts.Add(name);
             return string.Join('+', parts);
         }

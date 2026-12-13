@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 
 namespace SourceGit.Tests
 {
-    /// <summary>Runs every test on this thread, the UI's, turning the UI while each waits.
-    /// An argument runs only the tests with it in their name.</summary>
+    /// <summary>Runs every test in the app, on its thread. An argument runs only the tests
+    /// with it in their name.</summary>
     public static class Program
     {
         public static int Main(string[] args)
@@ -31,9 +31,8 @@ namespace SourceGit.Tests
             ViewModels.Preferences.Instance.UseFullTextDiff = true;
             App.SetLocale("en_US");
             Models.AvatarManager.Instance.Start();
-            Host.Start();
-
             var tests = new List<(string Name, Func<Task> Run)>();
+            tests.AddRange(PathDataTests.All());
             tests.AddRange(ChunkTests.All());
             tests.AddRange(DiffViewTests.All());
             tests.AddRange(BlameTests.All());
@@ -43,23 +42,33 @@ namespace SourceGit.Tests
 
             var failed = 0;
             var ran = 0;
-            foreach (var (name, run) in tests)
+            // As the app does (Program.Main), but shown: what a handler throws doesn't end the run.
+            Mitsuamia.Application.UnhandledException += e => Console.WriteLine($"  unhandled: {e}");
+            Mitsuamia.Application.Run(SourceGit.Program.Options with { Id = "com.sourcegit-scm.SourceGit.Tests" }, async () =>
             {
-                if (args.Length > 0 && !args.Any(name.Contains))
-                    continue;
-                ran++;
-                var task = Pump(run);
-                if (task.IsCompletedSuccessfully)
+                // The app ends with its last window: this one stays while the tests open and
+                // close theirs.
+                var stays = new Mitsuamia.Window("Tests", new Mitsuamia.Size(200, 100));
+                foreach (var (name, run) in tests)
                 {
-                    Console.WriteLine($"  ok    {name}");
+                    if (args.Length > 0 && !args.Any(name.Contains))
+                        continue;
+                    ran++;
+                    try
+                    {
+                        await run();
+                        Console.WriteLine($"  ok    {name}");
+                    }
+                    catch (Exception e)
+                    {
+                        failed++;
+                        Console.WriteLine($"  FAIL  {name}\n        {e.Message}");
+                        Console.WriteLine(e.StackTrace);
+                    }
                 }
-                else
-                {
-                    failed++;
-                    Console.WriteLine($"  FAIL  {name}\n        {task.Exception?.InnerException?.Message}");
-                    Console.WriteLine(task.Exception?.InnerException?.StackTrace);
-                }
-            }
+                stays.Close();
+                Mitsuamia.Application.Exit();
+            });
             Console.WriteLine($"{ran - failed} passed, {failed} failed");
             try
             {
@@ -72,17 +81,6 @@ namespace SourceGit.Tests
             // Editors and watchers still run on other threads: nothing else ends them.
             Environment.Exit(failed == 0 && ran > 0 ? 0 : 1);
             return 1;
-        }
-
-        private static Task Pump(Func<Task> run)
-        {
-            var task = run();
-            while (!task.IsCompleted)
-            {
-                Host.Settle();
-                Thread.Sleep(1);
-            }
-            return task;
         }
     }
 }

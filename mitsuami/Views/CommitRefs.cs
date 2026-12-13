@@ -72,9 +72,9 @@ namespace SourceGit.Views
 
                 var color = decorator.Type == Models.DecoratorType.Tag ? gray : lane;
                 var isHead = decorator.Type is Models.DecoratorType.CurrentBranchHead or Models.DecoratorType.CurrentCommitHead;
-                _row.Add(Label(decorator, Color.Rgba(color.R, color.G, color.B), isHead && useLane, isHead, remotes, hasSingleRemote));
+                _row.Add(Label(decorator, Color.FromRgb(color.R, color.G, color.B), isHead && useLane, isHead, remotes, hasSingleRemote));
             }
-            _row.IsVisible = _row.Children.Count > 0;
+            _row.IsHidden = _row.Children.Count == 0;
         }
 
         private static Node Label(Models.Decorator decorator, Color color, bool filled, bool isHead, List<string> remotes, bool hasSingleRemote)
@@ -83,70 +83,78 @@ namespace SourceGit.Views
             label.Height = 16;
             label.ToolTip = decorator.Name;
 
-            var backdrop = new Backdrop(color, filled, isHead) { Inset = new Thickness(0) };
-            label.Add(backdrop);
+            label.Add(Backdrop(color, filled, isHead));
 
-            var icon = new Icon(Icons.Get(decorator.Type switch
+            // Upstream's icons are the names' colour.
+            label.Add(HistoryIcons.Of(Icons.Get(decorator.Type switch
             {
                 Models.DecoratorType.CurrentBranchHead or Models.DecoratorType.CurrentCommitHead => "Head",
                 Models.DecoratorType.RemoteBranchHead => "Remote",
                 Models.DecoratorType.Tag => "Tag",
                 _ => "Branch",
-            }))
-            // Upstream's icons are the names' colour.
-            { Size = 10, Margin = new Thickness(Spacing.None, Spacing.Xs), Color = Color.Label };
-            label.Add(icon);
+            }), 10, SemanticColor.Label, new Edges(Spacing.None, Spacing.Xs)));
 
             // Upstream's name is 12 points, a head's 13 and bold.
-            var name = new Text(decorator.Name)
+            var name = new TextBlock(decorator.Name)
             {
-                Style = isHead ? TextStyle.Body : TextStyle.Callout,
-                Weight = isHead ? FontWeight.Bold : FontWeight.Regular,
+                TextStyle = isHead ? TextStyle.Body : TextStyle.Callout,
+                FontWeight = isHead ? FontWeight.Bold : FontWeight.Regular,
                 MaxLines = 1,
-                Margin = new Thickness(Spacing.None, Spacing.Xs),
+                Margin = new Edges(Spacing.None, Spacing.Xs),
             };
             label.Add(name);
 
             foreach (var remote in remotes)
             {
-                label.Add(new Divider(color));
-                label.Add(new Icon(Icons.Get("Remote")) { Size = 10, Margin = new Thickness(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Xs), Color = Color.Label });
+                label.Add(Divider(color));
+                label.Add(HistoryIcons.Of(Icons.Get("Remote"), 10, SemanticColor.Label, new Edges(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Xs)));
                 if (hasSingleRemote)
                     break;
-                label.Add(new Text(remote) { Style = TextStyle.Callout, Weight = FontWeight.Bold, MaxLines = 1, Margin = new Thickness(Spacing.None, Spacing.Sm, Spacing.None, Spacing.None) });
+                label.Add(new TextBlock(remote) { TextStyle = TextStyle.Callout, FontWeight = FontWeight.Bold, MaxLines = 1, Margin = new Edges(Spacing.None, Spacing.Sm, Spacing.None, Spacing.None) });
             }
             return label;
         }
 
-        /// <summary>Behind a label: its outline, the line after its icon,
-        /// and a tint behind its name; a head's is filled.</summary>
-        private sealed class Backdrop(Color color, bool filled, bool isHead) : DrawnWidget("RefLabel", 0, 0)
+        /// <summary>Behind a label, filling it: its outline, the line after
+        /// its icon, and a tint behind its name; a head's is filled.</summary>
+        private static DrawnView Backdrop(Color color, bool filled, bool isHead)
         {
-            protected override void Draw(Canvas canvas)
+            Color Tint(double opacity) => Color.FromRgb(color.R, color.G, color.B, (byte)(255 * opacity));
+            return new DrawnView(new Size(0, 0), (canvas, size) =>
             {
-                var (w, h) = (canvas.Width, canvas.Height);
+                var (w, h) = (size.Width, size.Height);
                 if (filled)
-                    canvas.FillRect(0, 0, w, h, Tint(0.6), 4);
+                    canvas.FillRect(new Rect(0, 0, w, h), Tint(0.6), 4);
                 else if (!isHead)
                     canvas.FillPath(FormattableString.Invariant($"M20 0H{w - 4}Q{w} 0 {w} 4V{h - 4}Q{w} {h} {w - 4} {h}H20Q16 {h} 16 {h - 4}V4Q16 0 20 0Z"), Tint(0.2));
                 canvas.StrokePath(FormattableString.Invariant($"M16.5 0V{h}"), color);
-                canvas.StrokeRect(0.5f, 0.5f, w - 1, h - 1, color, 1, 4);
-            }
-
-            private Color Tint(double opacity) => Color.Rgba(color.R, color.G, color.B, (byte)(255 * opacity));
+                canvas.StrokeRect(new Rect(0.5f, 0.5f, w - 1, h - 1), color, 1, 4);
+            })
+            {
+                DebugName = "RefLabel",
+                Position = Position.Absolute,
+                Inset = new Edges(0),
+            };
         }
 
         /// <summary>The line before a remote's part of a label.</summary>
-        private sealed class Divider : DrawnWidget
+        private static DrawnView Divider(Color color) =>
+            new(new Size(1, 16), (canvas, size) => canvas.FillRect(new Rect(0, 0, 1, size.Height), color)) { DebugName = "RefDivider" };
+    }
+
+    /// <summary>The history's icons: one of the app's, at a size in a
+    /// colour, with room around it.</summary>
+    internal static class HistoryIcons
+    {
+        public static SymbolIcon Of(VectorIcon icon, double size, Color? color = null, Edges? margin = null)
         {
-            private readonly Color _color;
-
-            public Divider(Color color) : base("RefDivider", 1, 16)
-            {
-                _color = color;
-            }
-
-            protected override void Draw(Canvas canvas) => canvas.FillRect(0, 0, 1, canvas.Height, _color);
+            var symbol = Icons.Symbol(icon);
+            symbol.IconSize = size;
+            if (color is { } c)
+                symbol.TextColor = c;
+            if (margin is { } m)
+                symbol.Margin = m;
+            return symbol;
         }
     }
 }

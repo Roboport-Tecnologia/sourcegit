@@ -6,13 +6,13 @@
 # The port builds against sibling repositories, checked out beside this one
 # as on the maintainer's machine: mitsuamia (the C# layer), mitsuami-extras
 # (whose C ABI library has mitsuami's in it), bemtvi (the code view's editor)
-# and mitsuami. The first three build from their heads; mitsuami from the
-# release pinned below. The code view's manifest patches bemtvi's mitsuami,
-# from crates.io, and extras' C ABI, from a release's tag, to the mitsuami
+# and mitsuami, each from the branch its C API is on until it's released.
+# The port's library (`mitsuami/codeview`, its libmitsuami: the core, the
+# platform's extensions, extras and bemtvi's editor) patches the mitsuami
+# that bemtvi and extras take from mitsuami's c-api branch to the mitsuami
 # checkout: one mitsuami in the process. So mitsuami's ref has to be the
-# release those take, or a compatible one: bump it with extras, and with the
-# code view's lockfile. Its packaging scripts sign, notarize and make the
-# AppImages.
+# revision their lockfiles hold, or a compatible one. Its packaging scripts
+# sign, notarize and make the AppImages.
 name: Edge
 
 on:
@@ -20,16 +20,16 @@ on:
     inputs:
       mitsuami:
         description: mitsuami's branch, tag or commit, for the crates and packaging scripts
-        default: v2.5.4
+        default: c-api
       mitsuamia:
         description: mitsuamia's branch, tag or commit
         default: main
       extras:
         description: mitsuami-extras' branch, tag or commit
-        default: main
+        default: c-header
       bemtvi:
         description: bemtvi's branch, tag or commit
-        default: main
+        default: mimi-editor-extension
 
 permissions:
   contents: read
@@ -127,7 +127,7 @@ jobs:
           repository: Roboport-Tecnologia/mitsuami
           ref: ${{ needs.refs.outputs.mitsuami }}
           path: mitsuami
-      # The code view's editor; `mitsuami/codeview` takes it by path.
+      # bemtvi's editor extension; `mitsuami/codeview` takes it by path.
       - &checkout-bemtvi
         uses: actions/checkout@v7.0.1
         with:
@@ -139,7 +139,7 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Build the code view's library, which has mitsuami's and extras' in it
+      - name: Build the port's libmitsuami, with extras and bemtvi's editor in it
         working-directory: sourcegit/mitsuami/codeview
         run: |
           rustup toolchain install
@@ -148,12 +148,12 @@ jobs:
 
       # Native AOT, as upstream's: one executable, cross-compiled for
       # x86_64 on this arm64 runner. The library goes beside it under
-      # mitsuami's name, where .NET finds it without MITSUAMI_FFI. `setsid`
+      # libmitsuami's name, where Mitsuamia finds it without MITSUAMI_LIBRARY. `setsid`
       # is upstream's (package.osx-app.sh), for the terminals it opens.
       - name: Publish
         run: |
           dotnet publish "$PROJECT" -c Release -r ${{ matrix.runtime }} -o publish
-          cp sourcegit/mitsuami/codeview/target/${{ matrix.rust }}/release/libsourcegit_codeview.dylib publish/libmitsuami_ffi.dylib
+          cp sourcegit/mitsuami/codeview/target/${{ matrix.rust }}/release/libmitsuami.dylib publish/libmitsuami.1.dylib
           clang -arch ${{ matrix.arch }} sourcegit/tools/setsid-macos/setsid.c -o publish/setsid \
             -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET"
           rm -rf publish/*.pdb publish/*.dSYM
@@ -235,7 +235,7 @@ jobs:
       - *checkout-bemtvi
       - *setup-dotnet
 
-      - name: Build the code view's library, which has mitsuami's and extras' in it
+      - name: Build the port's libmitsuami, with extras and bemtvi's editor in it
         working-directory: sourcegit/mitsuami/codeview
         run: |
           rustup toolchain install
@@ -245,7 +245,7 @@ jobs:
         run: |
           out=SourceGit-mitsuami-windows-x86_64
           dotnet publish "$PROJECT" -c Release -r win-x64 -o "$out"
-          cp sourcegit/mitsuami/codeview/target/release/sourcegit_codeview.dll "$out/mitsuami_ffi.dll"
+          cp sourcegit/mitsuami/codeview/target/release/mitsuami.dll "$out/mitsuami.dll"
           rm -f "$out"/*.pdb
           7z a "$out.zip" "$out"
 
@@ -302,7 +302,7 @@ jobs:
       - *checkout-bemtvi
       - *setup-dotnet
 
-      - name: Build the code view's library, which has mitsuami's and extras' in it
+      - name: Build the port's libmitsuami, with extras and bemtvi's editor in it
         working-directory: sourcegit/mitsuami/codeview
         run: |
           curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
@@ -313,7 +313,7 @@ jobs:
       - name: Publish
         run: |
           dotnet publish "$PROJECT" -c Release -r linux-x64 -o publish
-          cp sourcegit/mitsuami/codeview/target/release/libsourcegit_codeview.so publish/libmitsuami_ffi.so
+          cp sourcegit/mitsuami/codeview/target/release/libmitsuami.so publish/libmitsuami.so.1
           rm -f publish/*.pdb publish/*.dbg
 
       - name: Package

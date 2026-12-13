@@ -24,9 +24,10 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.RepositoryConfigure(repo);
             var title = App.Text("Configure");
-            var sheet = Shown = new Window(App.MainWindow, title, 720);
+            var sheet = Shown = new Window(title, new Size(720, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(App.MainWindow);
             Window Over() => sheet;
-            // Its Close button destroys it, which doesn't say it closed.
+            // Saved once, whichever way it closes.
             var saved = false;
             async void Save()
             {
@@ -39,7 +40,7 @@ namespace SourceGit.Views
             sheet.Closed += Save;
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
             column.Add(Tabs(
                 ("Configure.Git", Git(vm, Over)),
                 ("Configure.CommitMessageTemplate", ListDetail(vm.CommitTemplates, t => t.Name, nameof(Models.CommitTemplate.Name), "Code", Template,
@@ -82,13 +83,9 @@ namespace SourceGit.Views
                         Move = vm.CustomActions.Move,
                     })),
                 ("Configure.OpenAI", Ai(vm))));
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Default };
-            close.Click += () =>
-            {
-                Save();
-                sheet.Destroy();
-            };
+            close.Clicked += sheet.Close;
             buttons.Add(close);
             column.Add(buttons);
             sheet.Content = column;
@@ -139,12 +136,15 @@ namespace SourceGit.Views
             var input = TextValue(tracker.RegexString, v => tracker.RegexString = v);
             input.Grow = 1;
             regex.Add(input);
-            var invalid = new Icon(Icons.Get("Error")) { Size = 12, Color = Color.Error, IsVisible = !tracker.IsRegexValid };
+            var invalid = Icons.Symbol("Error");
+            invalid.IconSize = 12;
+            invalid.TextColor = SemanticColor.Error;
+            invalid.IsHidden = tracker.IsRegexValid;
             regex.Add(invalid);
-            Bind.OneWay(tracker, nameof(Models.IssueTracker.IsRegexValid), () => tracker.IsRegexValid, valid => invalid.IsVisible = !valid, owner: regex);
+            Bind.OneWay(tracker, nameof(Models.IssueTracker.IsRegexValid), () => tracker.IsRegexValid, valid => invalid.IsHidden = valid, owner: regex);
             column.Add(Stacked(App.Text("Configure.IssueTracker.Regex"), regex));
             var url = Stacked(App.Text("Configure.IssueTracker.URLTemplate"), TextValue(tracker.URLTemplate, v => tracker.URLTemplate = v));
-            url.Add(new Text(App.Text("Configure.IssueTracker.URLTemplate.Tip")) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+            url.Add(new TextBlock(App.Text("Configure.IssueTracker.URLTemplate.Tip")) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             column.Add(url);
             column.Add(Check(App.Text("Configure.IssueTracker.Share"), tracker.IsShared, v => tracker.IsShared = v));
             return column;
@@ -169,15 +169,14 @@ namespace SourceGit.Views
                 }
                 return fallback;
             }
-            return new MenuButton(App.Text("Configure.IssueTracker.NewRule"))
+            var button = new MenuButton(App.Text("Configure.IssueTracker.NewRule"))
             {
-                Icon = Icons.Get("Plus", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 Menu =
                 [
                     new MenuItem(App.Text("Configure.IssueTracker.NewRule"), () => Add("New Issue Tracker", @"#(\d+)", "https://xxx/$1")),
-                    MenuSeparator.Instance,
+                    new MenuSeparator(),
                     new MenuItem(App.Text("Configure.IssueTracker.AddSampleGitHub"), () =>
                         Add("GitHub Issue", @"#(\d+)", Remote("github.com", "/issues/$1", "https://github.com/username/repository/issues/$1"))),
                     new MenuItem(App.Text("Configure.IssueTracker.AddSampleJira"), () =>
@@ -196,6 +195,8 @@ namespace SourceGit.Views
                         Add("Gerrit Change-Id", @"(I[A-Za-z0-9]{40})", "https://gerrit.yourcompany.com/q/$1")),
                 ],
             };
+            button.SetIcon(Icons.Get("Plus", 14));
+            return button;
         }
 
         private static Node Ai(ViewModels.RepositoryConfigure vm)
@@ -204,7 +205,7 @@ namespace SourceGit.Views
             var services = vm.AvailableOpenAIServices;
             page.Add(Field(App.Text("Configure.OpenAI.Preferred"),
                 Choice(App.Text("Configure.OpenAI.Preferred"), services, services.IndexOf(vm.PreferredOpenAIService), i => vm.PreferredOpenAIService = services[i])));
-            page.Add(Field("", new Text(App.Text("Configure.OpenAI.Preferred.Tip")) { Style = TextStyle.Caption, Color = Color.SecondaryLabel }));
+            page.Add(Field("", new TextBlock(App.Text("Configure.OpenAI.Preferred.Tip")) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel }));
             return page;
         }
     }

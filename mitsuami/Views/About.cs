@@ -24,29 +24,29 @@ namespace SourceGit.Views
         {
             if (s_shown != null)
                 return;
-            var window = s_shown = new Window(App.Text("About"), 520);
+            var window = s_shown = new Window(App.Text("About"), new Size(520, 0), WindowSizing.FollowContentHeight);
             window.Closed += () => s_shown = null;
 
-            var row = new Row { Padding = new Thickness(Spacing.Lg, Spacing.Xl, Spacing.Lg, Spacing.Sm), Gap = Spacing.Md, AlignItems = Align.Center };
+            var row = new Row { Padding = new Edges(Spacing.Lg, Spacing.Xl, Spacing.Lg, Spacing.Sm), Gap = Spacing.Md, AlignItems = Align.Center };
             if (AppIcon() is { } icon)
                 row.Add(icon);
 
             var column = new Column { Gap = Spacing.Xs };
             column.Grow = 1;
             var title = new Row { Gap = Spacing.Md, AlignItems = Align.Center };
-            title.Add(new Text("SourceGit") { Style = TextStyle.LargeTitle, Weight = FontWeight.Bold });
+            title.Add(new TextBlock("SourceGit") { TextStyle = TextStyle.LargeTitle, FontWeight = FontWeight.Bold });
             var (version, date) = Version();
             var notes = new Button(version) { ToolTip = App.Text("About.ReleaseNotes") };
-            notes.Click += () =>
+            notes.Clicked += () =>
             {
                 var tag = version.IndexOf('-') is var end and > 0 ? version[..end] : version;
                 Native.OS.OpenBrowser($"https://github.com/sourcegit-org/sourcegit/releases/tag/{tag}");
             };
             title.Add(notes);
             column.Add(title);
-            column.Add(new Text(App.Text("About.SubTitle")) { Style = TextStyle.Title });
+            column.Add(new TextBlock(App.Text("About.SubTitle")) { TextStyle = TextStyle.Title });
 
-            var links = new Row { Gap = Spacing.Sm, Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.None, Spacing.None) };
+            var links = new Row { Gap = Spacing.Sm, Margin = new Edges(Spacing.Sm, Spacing.None, Spacing.None, Spacing.None) };
             links.Add(Link("Remotes", "https://sourcegit-org.github.io/"));
             links.Add(Link("GitHub", "https://github.com/sourcegit-org/sourcegit"));
             column.Add(links);
@@ -55,9 +55,9 @@ namespace SourceGit.Views
             spacer.Height = Spacing.Xl;
             column.Add(spacer);
             if (date != null)
-                column.Add(new Text(App.Text("About.ReleaseDate", Models.DateTimeFormat.Format(date.Value, true))) { Color = Color.SecondaryLabel });
+                column.Add(new TextBlock(App.Text("About.ReleaseDate", Models.DateTimeFormat.Format(date.Value, true))) { TextColor = SemanticColor.SecondaryLabel });
             if (Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyCopyrightAttribute>() is { } copyright)
-                column.Add(new Text(copyright.Copyright) { Color = Color.SecondaryLabel });
+                column.Add(new TextBlock(copyright.Copyright) { TextColor = SemanticColor.SecondaryLabel });
             row.Add(column);
             window.Content = row;
         }
@@ -66,12 +66,12 @@ namespace SourceGit.Views
         {
             var button = new Button(url)
             {
-                Icon = Icons.Get(icon, 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = url,
             };
-            button.Click += () => Native.OS.OpenBrowser(url);
+            button.SetIcon(Icons.Get(icon, 16));
+            button.Clicked += () => Native.OS.OpenBrowser(url);
             return button;
         }
 

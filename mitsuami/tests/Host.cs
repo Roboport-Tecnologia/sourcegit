@@ -1,79 +1,83 @@
 using System;
-using System.Runtime.InteropServices;
-using System.Text;
+using System.ComponentModel;
+using System.Reflection;
 using System.Threading.Tasks;
 
 using Mitsuamia;
 
 namespace SourceGit.Tests
 {
-    /// <summary>The headless UI the library has with its <c>test-host</c> feature
-    /// (<c>codeview/src/test_host.rs</c>), and what tests wait with.</summary>
-    public static unsafe class Host
+    /// <summary>What the user does, done to the port's own nodes: the tests run in the app
+    /// itself, on a private Broadway display (<c>codeview/test.sh</c>), so nothing opens on the
+    /// desktop. Events are raised as the platform's would raise them.</summary>
+    public static class Host
     {
-        private static delegate* unmanaged[Cdecl]<byte> s_start;
-        private static delegate* unmanaged[Cdecl]<void> s_settle;
-        private static delegate* unmanaged[Cdecl]<uint, Str, uint> s_find;
-        private static delegate* unmanaged[Cdecl]<uint, byte> s_activate;
-        private static delegate* unmanaged[Cdecl]<uint, byte> s_close;
-        private static delegate* unmanaged[Cdecl]<uint, Str, byte> s_command;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Str
-        {
-            public byte* Ptr;
-            public nuint Len;
-        }
-
-        public static void Start()
-        {
-            var file = Environment.GetEnvironmentVariable("MITSUAMI_FFI")
-                ?? throw new InvalidOperationException("MITSUAMI_FFI names the library: run codeview/test.sh");
-            var library = NativeLibrary.Load(file);
-            s_start = (delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(library, "sourcegit_test_host_start");
-            s_settle = (delegate* unmanaged[Cdecl]<void>)NativeLibrary.GetExport(library, "sourcegit_test_host_settle");
-            s_find = (delegate* unmanaged[Cdecl]<uint, Str, uint>)NativeLibrary.GetExport(library, "sourcegit_test_host_find");
-            s_activate = (delegate* unmanaged[Cdecl]<uint, byte>)NativeLibrary.GetExport(library, "sourcegit_test_host_activate");
-            s_close = (delegate* unmanaged[Cdecl]<uint, byte>)NativeLibrary.GetExport(library, "sourcegit_test_host_close");
-            s_command = (delegate* unmanaged[Cdecl]<uint, Str, byte>)NativeLibrary.GetExport(library, "sourcegit_codeview_command");
-            if (s_start() == 0)
-                throw new InvalidOperationException("The headless UI didn't start");
-            Application.UseThisThread();
-        }
-
-        public static void Settle() => s_settle();
-
-        /// <summary>A control in <paramref name="window"/> by its accessible name, pressed.</summary>
+        /// <summary>A button in <paramref name="window"/> by its label or accessible name,
+        /// pressed.</summary>
         public static void Press(Window window, string name)
         {
-            // What's just changed, like a button enabled, has to reach the core first.
-            Settle();
-            var id = WithStr(name, s => s_find(window.Id, s));
-            if (id == 0)
-                throw new InvalidOperationException($"Nothing named '{name}'");
-            if (s_activate(id) == 0)
-                throw new InvalidOperationException($"'{name}' can't be pressed");
+            var node = Find(window, name) ?? throw new InvalidOperationException($"Nothing named '{name}'");
+            switch (node)
+            {
+                case Button { IsEnabled: false } or ToggleButton { IsEnabled: false }:
+                    throw new InvalidOperationException($"'{name}' can't be pressed");
+                case ToggleButton toggle:
+                    toggle.IsChecked = !toggle.IsChecked;
+                    Raise(toggle, "_toggled", toggle.IsChecked);
+                    Raise(toggle, "_clicked");
+                    break;
+                default:
+                    Raise(node, "_clicked");
+                    break;
+            }
         }
 
-        /// <summary>Clicks a window's close button, as the user would.</summary>
+        /// <summary>Clicks a window's close button, as the user would: its <c>Closing</c>
+        /// handlers may keep it.</summary>
         public static void Close(Window window)
         {
-            if (s_close(window.Id) == 0)
-                throw new InvalidOperationException("The window can't be closed");
+            var args = new CancelEventArgs();
+            Raise(window, nameof(Window.Closing), args);
+            if (!args.Cancel)
+                window.Close();
         }
 
         /// <summary>An ex command in an editor, as <c>:</c> runs it.</summary>
-        public static void Command(uint editor, string command)
+        public static void Command(Interop.Editor editor, string command) => editor.RunCommand(command);
+
+        private static Node Find(Node node, string name)
         {
-            if (WithStr(command, s => s_command(editor, s)) == 0)
-                throw new InvalidOperationException($"The editor refused '{command}'");
+            var label = node switch
+            {
+                Button b => b.Label,
+                ToggleButton t => t.Label,
+                SplitButton s => s.Label,
+                _ => null,
+            };
+            if (label == name || (node.AccessibleName.Length > 0 && node.AccessibleName == name))
+                return node;
+            foreach (var child in node.Children)
+            {
+                if (Find(child, name) is { } found)
+                    return found;
+            }
+            return null;
         }
 
-        private static T WithStr<T>(string text, Func<Str, T> f)
+        /// <summary>Calls an event's handlers, as the node's dispatch does when the platform
+        /// reports it: the generated classes keep them in a private field.</summary>
+        private static void Raise(object node, string field, params object[] args)
         {
-            var bytes = Encoding.UTF8.GetBytes(text);
-            fixed (byte* p = bytes)
-                return f(new Str { Ptr = p, Len = (nuint)bytes.Length });
+            for (var type = node.GetType(); type != null; type = type.BaseType)
+            {
+                var info = type.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                if (info != null)
+                {
+                    (info.GetValue(node) as Delegate)?.DynamicInvoke(args);
+                    return;
+                }
+            }
+            throw new InvalidOperationException($"{node.GetType().Name} has no {field}");
         }
     }
 

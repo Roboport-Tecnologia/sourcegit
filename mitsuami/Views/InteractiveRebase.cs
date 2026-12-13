@@ -24,7 +24,8 @@ namespace SourceGit.Views
         public static void Show(ViewModels.Repository repo, Models.Commit on, ViewModels.InteractiveRebasePrefill prefill = null)
         {
             var vm = new ViewModels.InteractiveRebase(repo, on, prefill);
-            var sheet = new Window(App.MainWindow, App.Text("InteractiveRebase"), 1080, 680);
+            var sheet = new Window(App.Text("InteractiveRebase"), new Size(1080, 680));
+            sheet.ShowModal(App.MainWindow);
             Shown = sheet;
             sheet.Closed += () => Shown = null;
 
@@ -32,20 +33,20 @@ namespace SourceGit.Views
             column.Add(Heading(vm));
 
             var list = Commits(sheet, vm);
-            var loading = new Row { Justify = Justify.Center, AlignItems = Align.Center };
+            var loading = new Row { JustifyContent = Justify.Center, AlignItems = Align.Center };
             loading.Grow = 1;
-            loading.Add(new Spinner());
+            loading.Add(new Spinner { IsRunning = true });
             Bind.OneWay(vm, nameof(vm.IsLoading), () => vm.IsLoading, busy =>
             {
-                loading.IsVisible = busy;
-                list.IsVisible = !busy;
+                loading.IsHidden = !busy;
+                list.IsHidden = busy;
             }, owner: list);
             var top = new Column { AlignItems = Align.Stretch };
             top.Add(loading);
             top.Add(list);
 
             // Upstream's list over the details, half and half, with a divider.
-            var split = new Split { Orientation = Orientation.Vertical, Position = 300 };
+            var split = new SplitView { Orientation = Orientation.Vertical, Value = 300 };
             split.Grow = 1;
             split.MinHeight = 0;
             split.Add(top);
@@ -82,18 +83,18 @@ namespace SourceGit.Views
         private static Node Heading(ViewModels.InteractiveRebase vm)
         {
             var row = new Row { Gap = Spacing.Sm, AlignItems = Align.Center };
-            row.Add(new Text(App.Text("InteractiveRebase.Target")) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold });
-            row.Add(new Icon(Icons.Get("Branch")) { Size = 14 });
-            row.Add(new Text(vm.Current.FriendlyName));
-            var on = new Text(App.Text("InteractiveRebase.On")) { Color = Color.SecondaryLabel, Weight = FontWeight.Bold, Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg) };
+            row.Add(new TextBlock(App.Text("InteractiveRebase.Target")) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold });
+            row.Add(Symbol("Branch", 14));
+            row.Add(new TextBlock(vm.Current.FriendlyName));
+            var on = new TextBlock(App.Text("InteractiveRebase.On")) { TextColor = SemanticColor.SecondaryLabel, FontWeight = FontWeight.Bold, Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Lg) };
             row.Add(on);
-            row.Add(new Icon(Icons.Get("Commit")) { Size = 14 });
-            row.Add(new Text(Sha(vm.On.SHA)) { Style = TextStyle.Monospace, Color = s_sha });
-            var subject = new Text(vm.On.Subject) { MaxLines = 1 };
+            row.Add(Symbol("Commit", 14));
+            row.Add(new TextBlock(Sha(vm.On.SHA)) { TextStyle = TextStyle.Monospace, TextColor = s_sha });
+            var subject = new TextBlock(vm.On.Subject) { MaxLines = 1 };
             subject.Shrink = 1;
             subject.Grow = 1;
             row.Add(subject);
-            var tip = new Icon(Icons.Get("Info")) { Size = 14, Color = Color.SecondaryLabel };
+            var tip = Symbol("Info", 14, SemanticColor.SecondaryLabel);
             tip.ToolTip = App.Text("InteractiveRebase.ReorderTip");
             row.Add(tip);
             return row;
@@ -112,11 +113,10 @@ namespace SourceGit.Views
         private static ListView<ViewModels.InteractiveRebaseItem> Commits(Window sheet, ViewModels.InteractiveRebase vm)
         {
             ListView<ViewModels.InteractiveRebaseItem> list = null;
-            list = new ListView<ViewModels.InteractiveRebaseItem>(item => item.Commit.SHA, item => Row(sheet, vm, list, item),
-                SelectionMode.Multiple, RowMoves.BetweenRows, itemAnimations: false)
+            list = new ListView<ViewModels.InteractiveRebaseItem>(item => Row(sheet, vm, list, item), RowMoveFlags.BetweenRows)
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 28,
+                SelectionMode = SelectionMode.Multiple,
+                ListStyle = ListStyle.Framed,
                 Items = vm.Items,
             };
             list.Grow = 1;
@@ -145,17 +145,17 @@ namespace SourceGit.Views
                 first = false;
             }, owner: list);
 
-            list.Moved += (moved, drop) =>
+            list.ItemsMoved += (moved, drop, target) =>
             {
                 var items = moved.ToList();
-                var index = drop.Kind == RowDropKind.End ? vm.Items.Count : vm.Items.IndexOf(drop.Item);
+                var index = drop == RowDrop.AtEnd || target == null ? vm.Items.Count : vm.Items.IndexOf(target);
                 vm.Move(items, index);
                 list.SelectedItems = items;
             };
 
             // Upstream's keys: an action for the selected rows, then the next
             // row; R on one row opens its message.
-            void Key(char key, Models.InteractiveRebaseAction action) => list.OnKey(Shortcut.Of(key), () =>
+            void Key(char key, Models.InteractiveRebaseAction action) => list.OnKey(new Shortcut(key), () =>
             {
                 var items = list.SelectedItems.ToList();
                 if (items.Count == 0)
@@ -192,14 +192,14 @@ namespace SourceGit.Views
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Sm, Spacing.Sm) };
 
-            var order = new Text($"#{item.OriginalOrder}") { Style = TextStyle.Monospace };
+            var order = new TextBlock($"#{item.OriginalOrder}") { TextStyle = TextStyle.Monospace };
             order.Width = 36;
             order.Shrink = 0;
             row.Add(order);
 
             // The actions this commit can take: squash and fixup need one
             // before it to meld into.
-            var action = new Select(App.Text("InteractiveRebase")) { MinWidth = 0 };
+            var action = new Select { Label = App.Text("InteractiveRebase"), MinWidth = 0 };
             action.Width = 110;
             action.Shrink = 0;
             Models.InteractiveRebaseAction[] offered = [];
@@ -210,7 +210,7 @@ namespace SourceGit.Views
                 action.SelectedIndex = Math.Max(Array.IndexOf(offered, item.Action), 0);
             }, owner: action);
             Bind.OneWay(item, nameof(item.Action), () => item.Action, a => action.SelectedIndex = Math.Max(Array.IndexOf(offered, a), 0), owner: action);
-            action.Changed += i =>
+            action.SelectionChanged += i =>
             {
                 if (i >= offered.Length)
                     return;
@@ -223,49 +223,49 @@ namespace SourceGit.Views
             row.Add(action);
 
             var indicator = new PendingIndicator();
-            indicator.Shrink = 0;
-            Bind.OneWay(item, nameof(item.PendingType), () => item.PendingType, p => indicator.Pending = p, owner: indicator);
-            row.Add(indicator);
+            indicator.View.Shrink = 0;
+            Bind.OneWay(item, nameof(item.PendingType), () => item.PendingType, p => indicator.Pending = p, owner: indicator.View);
+            row.Add(indicator.View);
 
             var edit = new Button(App.Text("CodeEditor"))
             {
-                Icon = Icons.Get("Edit", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
             };
-            edit.Click += () => EditMessage(sheet, item);
-            Bind.OneWay(item, nameof(item.ShowEditMessageButton), () => item.ShowEditMessageButton, v => edit.IsVisible = v, owner: edit);
+            edit.SetIcon(Icons.Get("Edit", 14));
+            edit.Clicked += () => EditMessage(sheet, item);
+            Bind.OneWay(item, nameof(item.ShowEditMessageButton), () => item.ShowEditMessageButton, v => edit.IsHidden = !v, owner: edit);
             row.Add(edit);
 
             // The subject gives way, truncated; the columns after it keep
             // their places.
-            var subject = new Text { MaxLines = 1, MinWidth = 0 };
+            var subject = new TextBlock { MaxLines = 1, MinWidth = 0 };
             subject.Grow = 1;
             subject.Shrink = 1;
-            Bind.OneWay(item, nameof(item.Subject), () => item.Subject, s => subject.Value = s, owner: subject);
+            Bind.OneWay(item, nameof(item.Subject), () => item.Subject, s => subject.Text = s ?? "", owner: subject);
             row.Add(subject);
 
             var avatar = new Avatar(16, menu: false) { User = item.Commit.Author };
-            avatar.View.Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm);
+            avatar.View.Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm);
             row.Add(avatar.View);
-            var author = new Text(item.Commit.Author.Name) { MaxLines = 1 };
+            var author = new TextBlock(item.Commit.Author.Name) { MaxLines = 1 };
             author.Width = 108;
             author.Shrink = 0;
             row.Add(author);
-            var sha = new Text(Sha(item.Commit.SHA)) { Style = TextStyle.Monospace, MaxLines = 1 };
+            var sha = new TextBlock(Sha(item.Commit.SHA)) { TextStyle = TextStyle.Monospace, MaxLines = 1 };
             sha.Shrink = 0;
             row.Add(sha);
-            var time = new Text(Models.DateTimeFormat.Format(item.Commit.CommitterTime)) { Margin = new Thickness(Spacing.None, Spacing.Sm, Spacing.None, Spacing.Lg), MaxLines = 1 };
+            var time = new TextBlock(Models.DateTimeFormat.Format(item.Commit.CommitterTime)) { Margin = new Edges(Spacing.None, Spacing.Sm, Spacing.None, Spacing.Lg), MaxLines = 1 };
             time.Shrink = 0;
             row.Add(time);
 
             Bind.OneWay(item, nameof(item.Action), () => item.Action == Models.InteractiveRebaseAction.Drop, dropped =>
             {
-                var color = dropped ? Color.SecondaryLabel : Color.Label;
-                subject.Color = color;
-                author.Color = color;
-                sha.Color = color;
-                time.Color = color;
+                var color = dropped ? SemanticColor.SecondaryLabel : SemanticColor.Label;
+                subject.TextColor = color;
+                author.TextColor = color;
+                sha.TextColor = color;
+                time.TextColor = color;
             }, owner: row);
             return row;
         }
@@ -275,10 +275,10 @@ namespace SourceGit.Views
         private static Node Footer(Window sheet, ViewModels.InteractiveRebase vm)
         {
             var row = new Row { Gap = Spacing.Lg, AlignItems = Align.Center };
-            var autoStash = new Checkbox(App.Text("InteractiveRebase.AutoStash")) { IsChecked = vm.AutoStash };
-            autoStash.Changed += v => vm.AutoStash = v;
-            var noVerify = new Checkbox(App.Text("InteractiveRebase.NoVerify")) { IsChecked = vm.NoVerify };
-            noVerify.Changed += v => vm.NoVerify = v;
+            var autoStash = new CheckBox(App.Text("InteractiveRebase.AutoStash")) { IsChecked = vm.AutoStash };
+            autoStash.Toggled += v => vm.AutoStash = v;
+            var noVerify = new CheckBox(App.Text("InteractiveRebase.NoVerify")) { IsChecked = vm.NoVerify };
+            noVerify.Toggled += v => vm.NoVerify = v;
             row.Add(autoStash);
             row.Add(noVerify);
 
@@ -286,19 +286,19 @@ namespace SourceGit.Views
             gap.Grow = 1;
             row.Add(gap);
 
-            var running = new Spinner { IsVisible = false };
+            var running = new Spinner { IsRunning = true, IsHidden = true };
             row.Add(running);
             var buttons = new Row { Gap = Spacing.Sm };
             var cancel = new Button(Popups.ButtonText("Cancel")) { Role = ButtonRole.Cancel };
-            cancel.Click += sheet.Destroy;
+            cancel.Clicked += sheet.Close;
             var start = new Button(Popups.ButtonText("Start")) { Role = ButtonRole.Default };
-            start.Click += async () =>
+            start.Clicked += async () =>
             {
-                running.IsVisible = true;
+                running.IsHidden = false;
                 start.IsEnabled = false;
                 cancel.IsEnabled = false;
                 await vm.Start();
-                sheet.Destroy();
+                sheet.Close();
             };
             Bind.OneWay(vm, nameof(vm.IsLoading), () => vm.IsLoading, busy => start.IsEnabled = !busy, owner: start);
             buttons.Add(cancel);
@@ -313,7 +313,8 @@ namespace SourceGit.Views
         {
             // As tall as its content: an editor that grows has nothing to
             // grow into in a sheet.
-            var sheet = new Window(owner, App.Text("CodeEditor"), 640);
+            var sheet = new Window(App.Text("CodeEditor"), new Size(640, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(owner);
             Editing = sheet;
             sheet.Closed += () => Editing = null;
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
@@ -321,11 +322,11 @@ namespace SourceGit.Views
             message.Node.Height = 280;
             column.Add(message.Node);
 
-            var buttons = new Row { Gap = Metrics.DialogButtonGap, Justify = Justify.End };
+            var buttons = new Row { Gap = Metrics.DialogButtonGap, JustifyContent = Justify.End };
             var cancel = new Button(Popups.ButtonText("Cancel")) { Role = ButtonRole.Cancel };
-            cancel.Click += sheet.Destroy;
+            cancel.Clicked += sheet.Close;
             var sure = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
-            sure.Click += () =>
+            sure.Clicked += () =>
             {
                 var text = message.Text.Trim();
                 if (!string.IsNullOrEmpty(text) && !text.Equals(item.FullMessage, StringComparison.Ordinal))
@@ -333,7 +334,7 @@ namespace SourceGit.Views
                     item.FullMessage = text;
                     item.IsMessageUserEdited = true;
                 }
-                sheet.Destroy();
+                sheet.Close();
             };
             buttons.Add(cancel);
             buttons.Add(sure);
@@ -346,53 +347,70 @@ namespace SourceGit.Views
 
         private static string Sha(string sha) => sha.Length > 10 ? sha[..10] : sha;
 
-        private static readonly Color s_sha = Color.Rgba(255, 140, 0);
+        private static readonly Color s_sha = Color.FromRgb(255, 140, 0);
 
         /// <summary>Upstream's <c>InteractiveRebaseIndicator</c>: how a
         /// squash or fixup melds commits, a line down the ones melded into
         /// the one they go in, which an arrow points at.</summary>
-        private sealed class PendingIndicator : DrawnWidget
+        private sealed class PendingIndicator
         {
-            public PendingIndicator() : base("InteractiveRebaseIndicator", 24, 28) { }
+            public PendingIndicator() =>
+                View = new DrawnView(new Size(24, 28), Draw) { DebugName = "InteractiveRebaseIndicator" };
+
+            public DrawnView View { get; }
 
             public Models.InteractiveRebasePendingType Pending
             {
                 set
                 {
                     _pending = value;
-                    Redraw();
+                    View.Redraw();
                 }
             }
 
-            protected override void Draw(Canvas canvas)
+            private void Draw(Canvas canvas, Size size)
             {
                 const float x = 4;
-                var h = canvas.Height;
+                var h = size.Height;
                 var mid = h / 2;
-                var end = canvas.Width - 6;
+                var end = size.Width - 6;
                 switch (_pending)
                 {
                     case Models.InteractiveRebasePendingType.None:
                         return;
                     case Models.InteractiveRebasePendingType.Last:
-                        canvas.FillEllipse(x - 4, mid - 4, 8, 8, Color.Label);
-                        canvas.StrokePath(Path($"M{x} {mid}L{x} {h}"), Color.Label, 2);
+                        canvas.FillEllipse(new Rect(x - 4, mid - 4, 8, 8), SemanticColor.Label);
+                        canvas.StrokePath(Path($"M{x} {mid}L{x} {h}"), SemanticColor.Label, 2);
                         break;
                     case Models.InteractiveRebasePendingType.Ignore:
-                        canvas.StrokePath(Path($"M{x} 0L{x} {h}"), Color.Label, 2);
+                        canvas.StrokePath(Path($"M{x} 0L{x} {h}"), SemanticColor.Label, 2);
                         break;
                     case Models.InteractiveRebasePendingType.Pending:
-                        canvas.FillEllipse(x - 4, mid - 4, 8, 8, Color.Label);
-                        canvas.StrokePath(Path($"M{x} 0L{x} {h}"), Color.Label, 2);
+                        canvas.FillEllipse(new Rect(x - 4, mid - 4, 8, 8), SemanticColor.Label);
+                        canvas.StrokePath(Path($"M{x} 0L{x} {h}"), SemanticColor.Label, 2);
                         break;
                     default:
-                        canvas.StrokePath(Path($"M{x} 0Q{x} {mid} {end} {mid}"), Color.Label, 2);
-                        canvas.FillPath(Path($"M{end} {mid}L{end - 4} {mid + 2}L{end - 4} {mid - 2}Z"), Color.Label);
+                        canvas.StrokePath(Path($"M{x} 0Q{x} {mid} {end} {mid}"), SemanticColor.Label, 2);
+                        canvas.FillPath(Path($"M{end} {mid}L{end - 4} {mid + 2}L{end - 4} {mid - 2}Z"), SemanticColor.Label);
                         break;
                 }
             }
 
             private Models.InteractiveRebasePendingType _pending;
+        }
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
         }
     }
 }

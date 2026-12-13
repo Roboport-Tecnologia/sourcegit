@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 
 using Mitsuamia;
 
+using static SourceGit.Views.PaneGlyphs;
+
 namespace SourceGit.Views
 {
     /// <summary>
@@ -25,22 +27,38 @@ namespace SourceGit.Views
 
         public static void Show(ViewModels.Repository repo, ViewModels.MergeConflictEditor vm)
         {
-            var window = Shown = new Window(App.Text("MergeConflictEditor.Title"), 1280, 800);
+            var window = Shown = new Window(App.Text("MergeConflictEditor.Title"), new Size(1280, 800));
             window.Closed += () =>
             {
                 if (Shown == window)
                     Shown = null;
             };
             // Upstream asks once something was chosen, as nothing's written until it's saved.
-            window.CanClose = () => CanClose(window, vm);
-
-            // Closing it from here reports no `Closed`.
-            void Close()
+            // The question is async, so the close waits for it; asking once at a time.
+            var asking = false;
+            window.Closing += e =>
             {
-                if (Shown == window)
-                    Shown = null;
-                window.Destroy();
+                e.Cancel = true;
+                _ = AskThenClose();
+            };
+            async Task AskThenClose()
+            {
+                if (asking)
+                    return;
+                asking = true;
+                try
+                {
+                    if (await CanClose(window, vm))
+                        Close();
+                }
+                finally
+                {
+                    asking = false;
+                }
             }
+
+            // Its `Closed` clears `Shown`.
+            void Close() => window.Close();
             var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Sm, Padding = Spacing.Md };
             column.Grow = 1;
 
@@ -64,7 +82,7 @@ namespace SourceGit.Views
             Button Choice(string text, Models.ConflictResolution resolution)
             {
                 var button = new Button(Popups.ButtonText(text));
-                button.Click += () => Choose(at, resolution);
+                button.Clicked += () => Choose(at, resolution);
                 return button;
             }
 
@@ -86,8 +104,8 @@ namespace SourceGit.Views
             ShowButtons();
 
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            top.Add(new Icon(Icons.Get("File")) { Size = 14 });
-            var path = new Text(vm.FilePath) { MaxLines = 1 };
+            top.Add(Glyph(Icons.Get("File"), 14));
+            var path = new TextBlock(vm.FilePath) { MaxLines = 1 };
             path.Grow = 1;
             path.Shrink = 1;
             path.MinWidth = 0;
@@ -100,17 +118,17 @@ namespace SourceGit.Views
             {
                 var button = new Button(App.Text(tip))
                 {
-                    Icon = Icons.Get(icon, 12),
-                    IconOnly = true,
+                    IsIconOnly = true,
                     Style = ButtonStyle.Borderless,
                     ToolTip = App.Text(tip),
                 };
-                button.Click += () => code.CallPlugin("sourcegit-conflict", "go_to", new JsonObject { ["where"] = where }.ToJsonString());
+                button.SetIcon(Icons.Get(icon, 12));
+                button.Clicked += () => code.CallPlugin("sourcegit-conflict", "go_to", new JsonObject { ["where"] = where }.ToJsonString());
                 return button;
             }
             top.Add(prev);
             top.Add(next);
-            var left = new Text();
+            var left = new TextBlock();
             top.Add(left);
             column.Add(top);
             column.Add(new Separator());
@@ -125,7 +143,7 @@ namespace SourceGit.Views
             code.Node.MinHeight = 0;
             column.Add(code.Node);
 
-            var error = new Text { Color = Color.Error, MaxLines = 2 };
+            var error = new TextBlock { TextColor = SemanticColor.Error, MaxLines = 2 };
             error.Shrink = 1;
             error.MinWidth = 0;
             var buttons = new Row { AlignItems = Align.Center, Gap = Metrics.DialogButtonGap };
@@ -134,13 +152,9 @@ namespace SourceGit.Views
             buttons.Add(error);
             buttons.Add(space);
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Cancel };
-            close.Click += async () =>
-            {
-                if (await CanClose(window, vm))
-                    Close();
-            };
+            close.Clicked += () => _ = AskThenClose();
             var save = new Button(Popups.ButtonText("MergeConflictEditor.SaveAndStage")) { Role = ButtonRole.Default };
-            save.Click += async () =>
+            save.Clicked += async () =>
             {
                 if (await vm.SaveAndStageAsync())
                     Close();
@@ -152,13 +166,13 @@ namespace SourceGit.Views
 
             Bind.OneWay(vm, nameof(vm.UnsolvedCount), () => vm.UnsolvedCount, count =>
             {
-                left.Value = count == 0
+                left.Text = count == 0
                     ? App.Text("MergeConflictEditor.AllResolved")
                     : App.Text("MergeConflictEditor.ConflictsRemaining", count);
                 prev.IsEnabled = next.IsEnabled = count > 0;
                 save.IsEnabled = count == 0;
             }, owner: left);
-            Bind.OneWay(vm, nameof(vm.Error), () => vm.Error, text => error.Value = text ?? "", owner: error);
+            Bind.OneWay(vm, nameof(vm.Error), () => vm.Error, text => error.Text = text ?? "", owner: error);
 
             code.PluginEvent += (name, json) =>
             {
@@ -187,8 +201,8 @@ namespace SourceGit.Views
 
         /// <summary>A field, so tests can answer without a dialog.</summary>
         internal static Func<Window, string, Task<bool>> Confirm { get; set; } = async (window, question) =>
-            await Dialogs.Alert(window, question, "", [Popups.ButtonText("Sure"), Popups.ButtonText("Cancel")],
-                AlertStyle.Warning, destructive: 0) == 0;
+            await window.AlertAsync(question, "", AlertStyle.Warning,
+                [new AlertButton(Popups.ButtonText("Sure"), IsDestructive: true), Popups.ButtonText("Cancel")]) == 0;
 
         private static async Task<bool> CanClose(Window window, ViewModels.MergeConflictEditor vm) =>
             vm.UnsolvedCount == vm.ConflictRegions.Count
@@ -200,7 +214,7 @@ namespace SourceGit.Views
             row.Grow = 1;
             row.Basis = 0;
             row.MinWidth = 0;
-            row.Add(new Text(App.Text(label)) { Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+            row.Add(new TextBlock(App.Text(label)) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
             var what = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
             what.Shrink = 1;
             what.MinWidth = 0;

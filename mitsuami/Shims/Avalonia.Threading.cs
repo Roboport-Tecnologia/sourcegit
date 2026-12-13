@@ -23,7 +23,7 @@ namespace Avalonia.Threading
     {
         public static Dispatcher UIThread { get; } = new();
 
-        private static bool Running => Mitsuamia.Application.IsRunning;
+        private static bool Running => !Mitsuamia.Application.Instance.IsNull;
 
         public bool CheckAccess() => !Running || Mitsuamia.Application.IsUiThread;
 

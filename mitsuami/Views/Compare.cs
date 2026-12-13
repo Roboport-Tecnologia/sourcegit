@@ -27,7 +27,7 @@ namespace SourceGit.Views
         /// <summary>A comparison already made: a palette's pick.</summary>
         public static void Show(ViewModels.Repository repo, ViewModels.Compare vm)
         {
-            var window = Shown = new Window(App.Text("Compare"), 1280, 720);
+            var window = Shown = new Window(App.Text("Compare"), new Size(1280, 720));
             window.Closed += () =>
             {
                 if (Shown == window)
@@ -37,25 +37,25 @@ namespace SourceGit.Views
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
             var header = new Row { AlignItems = Align.Stretch, Gap = Spacing.Md };
-            header.Add(Side(vm, nameof(vm.BaseHead), () => vm.BaseHead, () => vm.BaseName, Color.Error));
+            header.Add(Side(vm, nameof(vm.BaseHead), () => vm.BaseHead, () => vm.BaseName, SemanticColor.Error));
             var swap = new Button(App.Text("Diff.SwapCommits"))
             {
-                Icon = Icons.Get("Compare", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.SwapCommits"),
             };
+            swap.SetIcon(Icons.Get("Compare", 16));
             swap.AlignSelf = Align.Center;
-            swap.Click += vm.Swap;
+            swap.Clicked += vm.Swap;
             Bind.OneWay(vm, nameof(vm.IsLoadingChanges), () => !vm.IsLoadingChanges && !vm.IsLoadingPickableCommits,
                 ready => swap.IsEnabled = ready, owner: swap);
             Bind.OneWay(vm, nameof(vm.IsLoadingPickableCommits), () => !vm.IsLoadingChanges && !vm.IsLoadingPickableCommits,
                 ready => swap.IsEnabled = ready, owner: swap);
             header.Add(swap);
-            header.Add(Side(vm, nameof(vm.ToHead), () => vm.ToHead, () => vm.ToName, Color.Success));
+            header.Add(Side(vm, nameof(vm.ToHead), () => vm.ToHead, () => vm.ToName, SemanticColor.Success));
             column.Add(header);
 
-            var tabs = new Tabs();
+            var tabs = new TabView();
             tabs.Grow = 1;
             tabs.MinHeight = 0;
             var changes = new Column { AlignItems = Align.Stretch, Padding = Spacing.Sm };
@@ -67,10 +67,11 @@ namespace SourceGit.Views
                 nameof(vm.DiffContext), () => vm.DiffContext,
                 s => Menu(vm, s),
                 nameof(vm.IsLoadingChanges), () => vm.IsLoadingChanges));
-            tabs.Add(Popups.ButtonText("Compare.Changes"), changes);
-            tabs.Add(Popups.ButtonText("Compare.Commits"), Commits(vm));
+            tabs.Add(changes);
+            tabs.Add(Commits(vm));
+            tabs.TabTitles = [Popups.ButtonText("Compare.Changes"), Popups.ButtonText("Compare.Commits")];
             Bind.OneWay(vm, nameof(vm.IsViewChanges), () => vm.IsViewChanges, on => tabs.SelectedIndex = on ? 0 : 1, owner: tabs);
-            tabs.Changed += index => vm.IsViewChanges = index == 0;
+            tabs.SelectionChanged += index => vm.IsViewChanges = index == 0;
             column.Add(tabs);
             window.Content = column;
         }
@@ -89,19 +90,19 @@ namespace SourceGit.Views
                     return;
                 var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
                 top.Add(new Avatar(16, menu: false) { User = commit.Author }.View);
-                var author = new Text(commit.Author.Name) { MaxLines = 1 };
+                var author = new TextBlock(commit.Author.Name) { MaxLines = 1 };
                 author.Shrink = 1;
                 author.MinWidth = 0;
                 top.Add(author);
-                top.Add(new Text(name()) { Weight = FontWeight.Bold, Color = Color.Accent, MaxLines = 1 });
+                top.Add(new TextBlock(name()) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.Accent, MaxLines = 1 });
                 var sha = new Row();
-                sha.Add(new Text(commit.SHA[..10]) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0) });
+                sha.Add(new TextBlock(commit.SHA[..10]) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
                 sha.Clicked += () => vm.NavigateTo(commit.SHA);
                 sha.ToolTip = commit.SHA;
                 top.Add(sha);
-                top.Add(new Text(Models.DateTimeFormat.Format(commit.CommitterTime)) { Color = Color.SecondaryLabel });
+                top.Add(new TextBlock(Models.DateTimeFormat.Format(commit.CommitterTime)) { TextColor = SemanticColor.SecondaryLabel });
                 holder.Add(top);
-                holder.Add(new Text(commit.Subject) { MaxLines = 1 });
+                holder.Add(new TextBlock(commit.Subject) { MaxLines = 1 });
             }, owner: holder);
             return RevisionCompare.Card(color, holder);
         }
@@ -114,21 +115,21 @@ namespace SourceGit.Views
             page.Grow = 1;
             Add("Compare.Commits.LeftOnly", nameof(vm.LeftOnlyCommits), () => vm.LeftOnlyCommits, () => vm.BaseName, () => vm.BaseHead);
             Add("Compare.Commits.RightOnly", nameof(vm.RightOnlyCommits), () => vm.RightOnlyCommits, () => vm.ToName, () => vm.ToHead);
-            page.Add(new Text(App.Text("Compare.Commits.Tips")) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+            page.Add(new TextBlock(App.Text("Compare.Commits.Tips")) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             return page;
 
             void Add(string title, string property, Func<List<Models.Commit>> commits, Func<string> name, Func<Models.Commit> side)
             {
                 var heading = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-                heading.Add(new Text(Popups.ButtonText(title)) { Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                var named = new Text { Weight = FontWeight.Bold };
-                Bind.OneWay(vm, nameof(vm.BaseName), name, n => named.Value = side()?.IsCurrentHead == true ? $"✓ {n}" : n, owner: named);
+                heading.Add(new TextBlock(Popups.ButtonText(title)) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                var named = new TextBlock { FontWeight = FontWeight.Bold };
+                Bind.OneWay(vm, nameof(vm.BaseName), name, n => named.Text = side()?.IsCurrentHead == true ? $"✓ {n}" : n ?? "", owner: named);
                 heading.Add(named);
                 page.Add(heading);
-                var list = new ListView<Models.Commit>(c => c.SHA, Row, SelectionMode.Multiple, itemAnimations: false)
+                var list = new ListView<Models.Commit>(Row)
                 {
-                    Style = ListStyle.Framed,
-                    EstimatedRowHeight = 28,
+                    SelectionMode = SelectionMode.Multiple,
+                    ListStyle = ListStyle.Framed,
                 };
                 list.Grow = 1;
                 list.MinHeight = 0;
@@ -138,18 +139,18 @@ namespace SourceGit.Views
                     if (selected is [var commit])
                         vm.NavigateTo(commit.SHA);
                 };
-                list.ContextMenuOnOpen = () => CommitMenu(vm, list.SelectedItems.ToList(), side());
-                list.OnKey(Shortcut.Of('c').WithPrimary(), () => Clipboard.SetText(Lines(list.SelectedItems.ToList())));
-                var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+                list.ContextMenuBuilder = () => CommitMenu(vm, list.SelectedItems.ToList(), side());
+                list.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => Clipboard.SetText(Lines(list.SelectedItems.ToList())));
+                var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
                 area.Grow = 1;
                 area.MinHeight = 0;
                 area.Add(list);
-                var spinner = new Spinner { AlignSelf = Align.Center };
+                var spinner = new Spinner { IsRunning = true, AlignSelf = Align.Center };
                 area.Add(spinner);
                 Bind.OneWay(vm, nameof(vm.IsLoadingPickableCommits), () => vm.IsLoadingPickableCommits, busy =>
                 {
-                    spinner.IsVisible = busy;
-                    list.IsVisible = !busy;
+                    spinner.IsHidden = !busy;
+                    list.IsHidden = busy;
                 }, owner: spinner);
                 page.Add(area);
             }
@@ -159,12 +160,12 @@ namespace SourceGit.Views
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
             row.Add(new Avatar(16, menu: false) { User = commit.Author }.View);
-            var subject = new Text(commit.Subject) { MaxLines = 1 };
+            var subject = new TextBlock(commit.Subject) { MaxLines = 1 };
             subject.Grow = 1;
             subject.Shrink = 1;
             subject.MinWidth = 0;
             row.Add(subject);
-            row.Add(new Text(Models.DateTimeFormat.Format(commit.CommitterTime)) { Color = Color.SecondaryLabel });
+            row.Add(new TextBlock(Models.DateTimeFormat.Format(commit.CommitterTime)) { TextColor = SemanticColor.SecondaryLabel });
             return row;
         }
 
@@ -180,7 +181,7 @@ namespace SourceGit.Views
             if (hasCurrentHead && side is { IsCurrentHead: false })
             {
                 menu.Add(new MenuItem(App.Text("CommitCM.CherryPickMultiple"), () => vm.CherryPick(commits)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("Copy"), () => Clipboard.SetText(Lines(commits))));
             return menu;
@@ -206,10 +207,10 @@ namespace SourceGit.Views
             {
                 new MenuItem(App.Text("FileCM.SaveAsPatch"), async () =>
                 {
-                    if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is { } file)
+                    if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", null, null, App.MainWindow) is { } file)
                         await vm.SaveChangesAsPatchAsync(changes, file);
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
             };
             if (selection.Count == 1)
             {
@@ -223,9 +224,9 @@ namespace SourceGit.Views
                 {
                     var path = folder ?? vm.GetAbsPath(changes[0].Path);
                     menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path))
-                    { Enabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
+                    { IsEnabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
                 }
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             if (vm.CanResetFiles)
             {
@@ -240,7 +241,7 @@ namespace SourceGit.Views
                     menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.BaseName), () => _ = vm.ResetMultipleToLeftAsync(changes)));
                     menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.ToName), () => _ = vm.ResetMultipleToRightAsync(changes)));
                 }
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("CopyPath"), () => ChangeMenus.CopyPaths(vm.GetAbsPath, selection, false)));
             menu.Add(new MenuItem(App.Text("CopyFullPath"), () => ChangeMenus.CopyPaths(vm.GetAbsPath, selection, true)));

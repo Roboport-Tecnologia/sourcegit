@@ -17,44 +17,48 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.AssumeUnchangedManager(repo);
             var title = Popups.ButtonText("AssumeUnchanged");
-            var sheet = Shown = new Window(App.MainWindow, title, 600, 400);
+            var sheet = Shown = new Window(title, new Size(600, 400));
+            sheet.ShowModal(App.MainWindow);
             sheet.Closed += () => Shown = null;
 
             // Upstream's fixed size: the list fills it.
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
 
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center, Gap = Spacing.Lg };
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Gap = Spacing.Lg };
             area.Grow = 1;
             area.MinHeight = 0;
-            var files = new ListView<string>(file => file, file => Row(vm, file), itemAnimations: false)
+            var files = new ListView<string>(file => Row(vm, file))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 26,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = vm.Files,
             };
             files.Grow = 1;
             files.MinHeight = 0;
             area.Add(files);
-            var empty = new Icon(Icons.Get("Empty")) { Size = 48, Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+            var empty = Icons.Symbol("Empty");
+            empty.IconSize = 48;
+            empty.TextColor = SemanticColor.SecondaryLabel;
+            empty.AlignSelf = Align.Center;
             area.Add(empty);
-            var none = new Text(Popups.ButtonText("AssumeUnchanged.Empty")) { Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+            var none = new TextBlock(Popups.ButtonText("AssumeUnchanged.Empty")) { TextColor = SemanticColor.SecondaryLabel, AlignSelf = Align.Center };
             area.Add(none);
             column.Add(area);
 
             // The files come in after the sheet shows, and leave one by one.
             void Count()
             {
-                files.IsVisible = vm.Files.Count > 0;
-                empty.IsVisible = none.IsVisible = vm.Files.Count == 0;
+                files.IsHidden = vm.Files.Count == 0;
+                empty.IsHidden = none.IsHidden = vm.Files.Count > 0;
             }
             Count();
             vm.Files.CollectionChanged += (_, _) => Count();
 
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Default };
-            close.Click += sheet.Destroy;
+            close.Clicked += sheet.Close;
             buttons.Add(close);
             column.Add(buttons);
             sheet.Content = column;
@@ -66,7 +70,7 @@ namespace SourceGit.Views
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Sm, Spacing.Xs) };
             row.Add(FileIcons.File(file));
-            var path = new Text(file) { MaxLines = 1 };
+            var path = new TextBlock(file) { MaxLines = 1 };
             path.Grow = 1;
             path.Shrink = 1;
             path.MinWidth = 0;
@@ -75,11 +79,11 @@ namespace SourceGit.Views
             // elsewhere, for the platform's assistive technology.
             var remove = new Button(App.Text("Worktree.Remove"))
             {
-                Icon = Icons.Get("Clear", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
             };
-            remove.Click += () => _ = vm.RemoveAsync(file);
+            remove.SetIcon(Icons.Get("Clear", 14));
+            remove.Clicked += () => _ = vm.RemoveAsync(file);
             row.Add(remove);
             return row;
         }

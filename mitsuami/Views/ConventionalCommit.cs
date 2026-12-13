@@ -22,19 +22,21 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.ConventionalCommitMessageBuilder(repo.Settings.ConventionalTypesOverride, apply);
             var title = App.Text("ConventionalCommit");
-            var sheet = Shown = new Window(App.MainWindow, title, 600);
+            var sheet = Shown = new Window(title, new Size(600, 0), WindowSizing.FollowContentHeight);
             sheet.Closed += () => Shown = null;
+            sheet.ShowModal(App.MainWindow);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
             var types = vm.Types;
-            var type = new Select(App.Text("ConventionalCommit.Type"))
+            var type = new Select
             {
+                Label = App.Text("ConventionalCommit.Type"),
                 Options = types.Select(t => $"{t.Name} ({t.Type})  {t.Description}").ToList(),
                 MinWidth = 0,
             };
             type.SelectedIndex = Math.Max(0, types.IndexOf(vm.SelectedType));
-            type.Changed += i => vm.SelectedType = types[i];
+            type.SelectionChanged += i => vm.SelectedType = types[i];
             column.Add(Settings.Field(App.Text("ConventionalCommit.Type"), type));
             column.Add(Settings.Field(App.Text("ConventionalCommit.Scope"),
                 Field(vm, nameof(vm.Scope), () => vm.Scope, v => vm.Scope = v, App.Text("Optional"))));
@@ -47,22 +49,22 @@ namespace SourceGit.Views
             column.Add(Settings.Field(App.Text("ConventionalCommit.ClosedIssue"),
                 Field(vm, nameof(vm.ClosedIssue), () => vm.ClosedIssue, v => vm.ClosedIssue = v, App.Text("Optional"))));
 
-            var errors = new Text { Color = Color.Error, IsVisible = false };
+            var errors = new TextBlock { TextColor = SemanticColor.Error, IsHidden = true };
             column.Add(errors);
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var cancel = new Button(Popups.ButtonText("Cancel"));
-            cancel.Click += sheet.Destroy;
+            cancel.Clicked += sheet.Close;
             buttons.Add(cancel);
             var sure = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
-            sure.Click += () =>
+            sure.Clicked += () =>
             {
                 if (vm.Apply())
                 {
-                    sheet.Destroy();
+                    sheet.Close();
                     return;
                 }
-                errors.Value = string.Join("\n", vm.GetErrors().Select(e => e.ErrorMessage).Where(m => !string.IsNullOrEmpty(m)));
-                errors.IsVisible = true;
+                errors.Text = string.Join("\n", vm.GetErrors().Select(e => e.ErrorMessage).Where(m => !string.IsNullOrEmpty(m)));
+                errors.IsHidden = false;
             };
             buttons.Add(sure);
             column.Add(buttons);
@@ -72,7 +74,7 @@ namespace SourceGit.Views
         private static TextInput Field(System.ComponentModel.INotifyPropertyChanged vm, string property, Func<string> get, Action<string> set, string placeholder)
         {
             var input = new TextInput { Placeholder = placeholder };
-            Bind.Value(input, vm, property, get, set);
+            input.Bind(TextInput.TextProperty, vm, () => get() ?? "", set, property);
             return input;
         }
 
@@ -81,7 +83,7 @@ namespace SourceGit.Views
         {
             var area = new TextArea { Placeholder = App.Text("Optional") };
             area.Height = 96;
-            Bind.Value(area, vm, property, get, set);
+            area.Bind(TextArea.TextProperty, vm, () => get() ?? "", set, property);
             return area;
         }
     }

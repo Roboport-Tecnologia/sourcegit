@@ -47,7 +47,7 @@ namespace SourceGit.Views
                 _code.PluginEvent += (name, json) => PluginEvent?.Invoke(name, json);
                 Node.Add(_code.Node);
             }
-            _code.Node.IsVisible = true;
+            _code.Node.IsHidden = false;
             Top.Grow = 0;
             ShowsCode = true;
             return _code;
@@ -57,9 +57,26 @@ namespace SourceGit.Views
         public void HideCode()
         {
             if (_code != null)
-                _code.Node.IsVisible = false;
+                _code.Node.IsHidden = true;
             Top.Grow = 1;
             ShowsCode = false;
+        }
+    }
+}
+
+namespace SourceGit.Views
+{
+    /// <summary>An icon on its own at a size, in a colour or the platform's icon colour:
+    /// what the old <c>new Icon(icon) { Size, Color }</c> made in one expression.</summary>
+    internal static class PaneGlyphs
+    {
+        internal static SymbolIcon Glyph(VectorIcon icon, double size, Color? color = null)
+        {
+            var symbol = Icons.Symbol(icon);
+            symbol.IconSize = size;
+            if (color is { } c)
+                symbol.TextColor = c;
+            return symbol;
         }
     }
 }

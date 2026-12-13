@@ -16,6 +16,10 @@ namespace SourceGit
             UseOwnConfigDir();
             AppDomain.CurrentDomain.UnhandledException += (_, e) => Native.OS.LogException(e.ExceptionObject as Exception);
             TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
+            // What a handler throws is logged, as upstream logs a crash, and the app goes on:
+            // Mitsuamia would end it otherwise. An upstream view model's posted work can
+            // outlive what it updates (a repository closed meanwhile).
+            Application.UnhandledException += e => Native.OS.LogException(e);
 
             // Git runs the app as its editors during an interactive rebase:
             // they write the todo list and messages the rebase window saved,
@@ -26,9 +30,6 @@ namespace SourceGit
                 Environment.Exit(exitMessage);
             // On macOS, it also fixes `PATH`, so git and tools are found.
             Native.OS.SetupApp(new Avalonia.AppBuilder());
-            // On Windows, upstream's menu is a button before the tabs
-            // (Launcher.axaml), not a bar.
-            Application.MenuBarPlace = MenuBarPlace.ButtonInTitleBar;
 
             // ssh runs the app to ask for a passphrase (SSH_ASKPASS, which
             // upstream's commands set with SOURCEGIT_LAUNCH_AS_ASKPASS): its
@@ -36,7 +37,7 @@ namespace SourceGit
             if (Environment.GetEnvironmentVariable("SOURCEGIT_LAUNCH_AS_ASKPASS") == "TRUE" && args.Length > 0)
             {
                 var prompt = args[0];
-                Application.Run("com.sourcegit-scm.SourceGit", "SourceGit", () =>
+                Application.Run(Options, () =>
                 {
                     App.SetLocale(ViewModels.Preferences.Instance.Locale);
                     Views.Askpass.Show(prompt);
@@ -45,8 +46,18 @@ namespace SourceGit
             }
 
             s_startupRepo = args.Length > 0 ? args[0] : null;
-            Application.Run("com.sourcegit-scm.SourceGit", "SourceGit", Start);
+            Application.Run(Options, Start);
         }
+
+        /// <summary>The app, with the extensions its library has beside mitsuami's core:
+        /// extras' text area and field (<c>MIMI_ROP_extras</c>) and bemtvi's editor, the
+        /// code view (<c>MIMI_BTV_editor</c>).</summary>
+        internal static ApplicationOptions Options { get; } = new()
+        {
+            Id = "com.sourcegit-scm.SourceGit",
+            Name = "SourceGit",
+            Extensions = ["MIMI_ROP_extras", "MIMI_BTV_editor"],
+        };
 
         private static string s_startupRepo;
 

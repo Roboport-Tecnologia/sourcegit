@@ -20,10 +20,11 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.ConfigureCustomActionControls(controls);
             var title = App.Text("ConfigureCustomActionControls");
-            var sheet = new Window(over, title, 560);
+            var sheet = new Window(title, new Size(560, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(over);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
             var list = ListDetail(controls, c => c.Label, nameof(Models.CustomActionControl.Label), "Parameter", Control,
                 new ListActions<Models.CustomActionControl>
                 {
@@ -40,9 +41,9 @@ namespace SourceGit.Views
                     Move = controls.Move,
                 });
             column.Add(list);
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Default };
-            close.Click += sheet.Destroy;
+            close.Clicked += sheet.Close;
             buttons.Add(close);
             column.Add(buttons);
             sheet.Content = column;
@@ -75,7 +76,7 @@ namespace SourceGit.Views
                     Application.Post(Show);
             }
             control.PropertyChanged += OnType;
-            column.Forgotten += () => control.PropertyChanged -= OnType;
+            column.Destroyed += () => control.PropertyChanged -= OnType;
             return column;
         }
 
@@ -125,7 +126,7 @@ namespace SourceGit.Views
             return column;
         }
 
-        private static Text Tip(string text) =>
-            new(text) { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
+        private static TextBlock Tip(string text) =>
+            new(text) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
     }
 }

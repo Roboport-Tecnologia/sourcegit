@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The port's views and git paths, on mitsuami's headless backend with real git and the
-       real editor. No window opens. `codeview/test.sh` runs it, on a library built with
-       `test-host`. It runs itself, as a UI needs its one thread. -->
+  <!-- The port's views and git paths, in the app with real git and the real editor.
+       `codeview/test.sh` runs it on a private Broadway display (GTK's in-memory one), so no
+       window opens on the desktop. It runs itself, as a UI needs its one thread. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>

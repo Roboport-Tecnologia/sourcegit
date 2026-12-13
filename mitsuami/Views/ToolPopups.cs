@@ -39,10 +39,10 @@ namespace SourceGit.Views
                             v => vm.BranchName = v, App.Text("AddWorktree.Name.Placeholder"))));
                 case ViewModels.PruneWorktrees:
                     title = App.Text("PruneWorktrees");
-                    return _ => new Text(App.Text("PruneWorktrees.Tip"));
+                    return _ => new TextBlock(App.Text("PruneWorktrees.Tip"));
                 case ViewModels.Cleanup:
                     title = App.Text("Repository.Clean");
-                    return _ => new Text(App.Text("Repository.CleanTips"));
+                    return _ => new TextBlock(App.Text("Repository.CleanTips"));
                 case ViewModels.Apply vm:
                     title = App.Text("Apply.Title");
                     return sheet => ApplyForm(sheet, vm);
@@ -50,18 +50,18 @@ namespace SourceGit.Views
                     title = App.Text("Init");
                     return _ =>
                     {
-                        var form = Rows((App.Text("Init.Path"), new Text(vm.TargetPath) { Selectable = true }));
+                        var form = Rows((App.Text("Init.Path"), new TextBlock(vm.TargetPath) { IsSelectable = true }));
                         form.Add(Field("", Note($"{App.Text("Init.ErrorMessageTip").TrimEnd()} {vm.Reason}")));
-                        form.Add(Field("", new Text(App.Text("Init.CommandTip"))));
+                        form.Add(Field("", new TextBlock(App.Text("Init.CommandTip"))));
                         return form;
                     };
                 case ViewModels.TrustRepository vm:
                     title = App.Text("TrustRepository");
                     return _ =>
                     {
-                        var form = Rows((App.Text("TrustRepository.Path"), new Text(vm.TargetPath) { Selectable = true }));
+                        var form = Rows((App.Text("TrustRepository.Path"), new TextBlock(vm.TargetPath) { IsSelectable = true }));
                         form.Add(Field("", Note($"{App.Text("TrustRepository.Description").TrimEnd()} {vm.Reason}")));
-                        form.Add(Field("", new Text(vm.Command) { Selectable = true }));
+                        form.Add(Field("", new TextBlock(vm.Command) { IsSelectable = true }));
                         return form;
                     };
                 case ViewModels.InitGitFlow vm:
@@ -89,7 +89,7 @@ namespace SourceGit.Views
                         "GitLFS.Push.Tips");
                 case ViewModels.LFSPrune:
                     title = App.Text("GitLFS.Prune");
-                    return _ => new Text(App.Text("GitLFS.Prune.Tips"));
+                    return _ => new TextBlock(App.Text("GitLFS.Prune.Tips"));
                 case ViewModels.LFSTrackCustomPattern vm:
                     title = App.Text("GitLFS.AddTrackPattern.Title");
                     return sheet => Rows(
@@ -114,7 +114,7 @@ namespace SourceGit.Views
                 (App.Text("Remote.Name"), TextField(sheet, vm, nameof(vm.Name), () => vm.Name, v => vm.Name = v, App.Text("Remote.Name.Placeholder"))),
                 (App.Text("Remote.URL"), UrlField(sheet, vm, nameof(vm.Url), () => vm.Url, v => vm.Url = v, App.Text("Remote.URL.Placeholder"))));
             var keyRow = Field(App.Text("SSHKey"), key);
-            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, ssh => keyRow.IsVisible = ssh, owner: keyRow);
+            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, ssh => keyRow.IsHidden = !ssh, owner: keyRow);
             form.Add(keyRow);
             form.Add(Field("", Check(vm, nameof(vm.FetchWithoutTags), App.Text("Fetch.NoTags"), () => vm.FetchWithoutTags,
                 v => vm.FetchWithoutTags = v)));
@@ -127,22 +127,23 @@ namespace SourceGit.Views
         private static Node ApplyForm(Window sheet, ViewModels.Apply vm)
         {
             vm.Clipboard = s_clipboard;
-            var source = new RadioGroup(App.Text("Apply.Source"))
+            var source = new RadioGroup
             {
+                Label = App.Text("Apply.Source"),
                 Options = [App.Text("Apply.Source.File"), App.Text("Apply.Source.Clipboard")],
             };
             Bind.OneWay(vm, nameof(vm.FromClipboard), () => vm.FromClipboard, c => source.SelectedIndex = c ? 1 : 0, owner: source);
-            source.Changed += i => vm.FromClipboard = i == 1;
+            source.SelectionChanged += i => vm.FromClipboard = i == 1;
             var file = FileField(sheet, vm, nameof(vm.PatchFile), () => vm.PatchFile, v => vm.PatchFile = v, App.Text("Apply.File.Placeholder"));
             // Upstream's: one .patch or .diff file dropped on the field.
-            file.FileDrop = new FileDrop(false, ["patch", "diff"]);
+            file.AcceptFiles(FileDropFlags.None, "patch", "diff");
             file.FilesDropped += paths =>
             {
                 if (paths is [var path])
                     vm.PatchFile = path;
             };
             var fileRow = Field("", file);
-            Bind.OneWay(vm, nameof(vm.FromClipboard), () => vm.FromClipboard, c => fileRow.IsVisible = !c, owner: fileRow);
+            Bind.OneWay(vm, nameof(vm.FromClipboard), () => vm.FromClipboard, c => fileRow.IsHidden = c, owner: fileRow);
             var mode = Choice(App.Text("Apply.WS"), vm, nameof(vm.SelectedWhiteSpaceMode), Models.ApplyWhiteSpaceMode.Supported,
                 m => $"{m.Name}  ({m.Desc})", () => vm.SelectedWhiteSpaceMode, m => vm.SelectedWhiteSpaceMode = m);
             Bind.OneWay(vm, nameof(vm.IgnoreWhiteSpace), () => vm.IgnoreWhiteSpace, ignore => mode.IsEnabled = !ignore, owner: mode);
@@ -158,7 +159,7 @@ namespace SourceGit.Views
             // A patch from git format-patch can be committed (git am).
             var commit = Field("", Check(vm, nameof(vm.CommitChanges), App.Text("Apply.CommitChanges"), () => vm.CommitChanges,
                 v => vm.CommitChanges = v, App.Text("Apply.CommitChanges.Tip")));
-            void ShowCommit() => commit.IsVisible = !vm.FromClipboard && vm.CanCreateCommit;
+            void ShowCommit() => commit.IsHidden = vm.FromClipboard || !vm.CanCreateCommit;
             Bind.OneWay(vm, nameof(vm.FromClipboard), () => vm.FromClipboard, _ => ShowCommit(), owner: commit);
             Bind.OneWay(vm, nameof(vm.CanCreateCommit), () => vm.CanCreateCommit, _ => ShowCommit(), owner: commit);
             form.Add(commit);
@@ -170,7 +171,7 @@ namespace SourceGit.Views
         /// <summary>The platform's clipboard, as <c>Apply</c> reads it.</summary>
         private sealed class ClipboardText : Avalonia.Input.Platform.IClipboard
         {
-            public Task<string> TryGetTextAsync() => Clipboard.GetText();
+            public Task<string> TryGetTextAsync() => Clipboard.GetTextAsync();
         }
 
         /// <summary>Upstream's: the two base branches, a line, then the
@@ -197,7 +198,7 @@ namespace SourceGit.Views
         private static Node GitFlowStartForm(Window sheet, ViewModels.GitFlowStart vm)
         {
             var name = new Row { Gap = Metrics.ControlGap, AlignItems = Align.Center };
-            var prefix = new Text(vm.Prefix) { Color = Color.SecondaryLabel };
+            var prefix = new TextBlock(vm.Prefix) { TextColor = SemanticColor.SecondaryLabel };
             prefix.Shrink = 0;
             name.Add(prefix);
             var input = TextField(sheet, vm, nameof(vm.Name), () => vm.Name, v => vm.Name = v, App.Text("GitFlow.StartPlaceholder"));
@@ -238,8 +239,8 @@ namespace SourceGit.Views
                 {
                     case ViewModels.CustomActionControlTextBox text:
                     {
-                        var input = new TextInput { Placeholder = text.Placeholder ?? "", AccessibleName = text.Label, Value = text.Text ?? "" };
-                        input.Changed += v => text.Text = v;
+                        var input = new TextInput { Placeholder = text.Placeholder ?? "", AccessibleName = text.Label, Text = text.Text ?? "" };
+                        input.TextChanged += v => text.Text = v;
                         form.Add(Field(text.Label, input));
                         break;
                     }
@@ -252,18 +253,18 @@ namespace SourceGit.Views
                     }
                     case ViewModels.CustomActionControlCheckBox check:
                     {
-                        var box = new Checkbox(check.Label) { IsChecked = check.IsChecked };
+                        var box = new CheckBox(check.Label) { IsChecked = check.IsChecked };
                         if (!string.IsNullOrEmpty(check.ToolTip))
                             box.ToolTip = check.ToolTip;
-                        box.Changed += v => check.IsChecked = v;
+                        box.Toggled += v => check.IsChecked = v;
                         form.Add(Field("", box));
                         break;
                     }
                     case ViewModels.CustomActionControlComboBox combo:
                     {
-                        var select = new Select(combo.Label) { MinWidth = 0, Options = combo.Options.ToArray() };
+                        var select = new Select { Label = combo.Label, MinWidth = 0, Options = combo.Options.ToArray() };
                         select.SelectedIndex = Math.Max(combo.Options.IndexOf(combo.Value), 0);
-                        select.Changed += i =>
+                        select.SelectionChanged += i =>
                         {
                             if (i < combo.Options.Count)
                                 combo.Value = combo.Options[i];

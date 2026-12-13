@@ -2,6 +2,8 @@ using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Mitsuamia;
 
@@ -20,10 +22,10 @@ namespace SourceGit.Views
             // shares its row with the window's buttons too.
             var tabs = new DocumentTabs
             {
-                Closable = true,
-                Reorderable = true,
-                NewTabButton = true,
-                Style = DocumentTabsStyle.TitleRow,
+                CanCloseTabs = true,
+                CanReorderTabs = true,
+                ShowsNewTabButton = true,
+                DocumentTabsStyle = DocumentTabsStyle.TitleRow,
             };
             var content = new Column { AlignItems = Align.Stretch };
             content.Grow = 1;
@@ -37,7 +39,7 @@ namespace SourceGit.Views
 
             // Upstream's size, as it last had it (1280 by 720 at first).
             var layout = ViewModels.Preferences.Instance.Layout;
-            var window = new Window(WindowTitle(), (float)layout.LauncherWidth, (float)layout.LauncherHeight) { Content = root };
+            var window = new Window(WindowTitle(), new Size((float)layout.LauncherWidth, (float)layout.LauncherHeight)) { Content = root };
             // Upstream closes the repositories when the window goes, which
             // saves each one's UI state, then saves the preferences (the
             // tabs open, the workspaces).
@@ -50,7 +52,7 @@ namespace SourceGit.Views
             // The titles follow the pages and their names.
             void ShowTitles()
             {
-                tabs.Titles = vm.Pages.Select(Title).ToArray();
+                tabs.TabTitles = vm.Pages.Select(Title).ToArray();
                 tabs.SelectedIndex = vm.Pages.IndexOf(vm.ActivePage);
                 window.Title = WindowTitle();
             }
@@ -119,10 +121,10 @@ namespace SourceGit.Views
             });
             ShowTitles();
 
-            tabs.Chosen += index => vm.ActivePage = vm.Pages[index];
-            tabs.CloseRequested += index => vm.CloseTab(vm.Pages[index]);
+            tabs.SelectionChanged += index => vm.ActivePage = vm.Pages[index];
+            tabs.TabCloseRequested += index => vm.CloseTab(vm.Pages[index]);
             // The platform shows the tab moved already; the pages follow.
-            tabs.Moved += (from, to) => vm.MoveTab(vm.Pages[from], vm.Pages[to]);
+            tabs.TabMoved += (from, to) => vm.MoveTab(vm.Pages[from], vm.Pages[to]);
             tabs.NewTabRequested += vm.AddNewTab;
 
             Popups.Attach(window, vm);

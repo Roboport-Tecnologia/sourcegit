@@ -3,18 +3,23 @@
 SourceGit's code view is an embedded [bemtvi](https://github.com/bemtvi/bemtvi). Its
 features are Lua plugins here, so they live and change with the port.
 
-- `editor/` is the editor's whole config (`Config::Dir`). Plugins are under
+- `editor/` is the editor's whole config (the editor's `configDir`). Plugins are under
   `editor/pack/sourcegit/start/`, and load by themselves. It runs in bemtvi's single-file lockdown with no file
-  (`SessionOptions::views_only`): no user config or shada, no plugin manager, language
+  (`MIMI_EDITOR_CREATE_VIEWS_ONLY_BIT_BTV`): no user config or shada, no plugin manager, language
   servers or commands that run code, and no file opens. A plugin shows a view, with
   `view:mount({ here = true })`. The port copies it next to the app
   as `codeview-editor/`, without the specs.
-- `src/lib.rs` is the C ABI, in one library with mitsuami's and extras': two copies of
-  mitsuami in one process would be two cores. It carries calls to plugins as JSON, and
-  what they send with `btv.host.send`, and knows no feature.
-- `../Views/CodeView.cs` is its C# side; `CodeView.DiffJson` makes what `sourcegit-diff`
+- The editor is bemtvi's `MIMI_BTV_editor`, an extension of mitsuami's C API. An extension
+  has to be in mitsuami's library, as two copies of mitsuami in one process would be two cores,
+  so this crate (`src/lib.rs`) is the port's libmitsuami: the core, the platform's extensions,
+  extras and the editor, listed together. It knows no feature and exports nothing of its own.
+- `../Interop/MimiBtvEditor.g.cs` is the extension's raw C# layer, which mitsuamia's generator
+  writes from bemtvi's registry fragment (see the port's README); `../Interop/Editor.cs` puts
+  it on Mitsuamia's node, events and tasks.
+- `../Views/CodeView.cs` is the code view: it runs a plugin as the editor's Lua
+  (`require(module)[function](json)`) and hears what plugins `btv.host.send`; `CodeView.DiffJson` makes what `sourcegit-diff`
   takes.
-- `fixtures/` has what the app sends, for the specs, the ABI tests and the window below.
+- `fixtures/` has what the app sends, for the specs and the command below.
 
 ## One editor per pane
 
@@ -144,14 +149,6 @@ a failure isn't retried for every file until the next launch.
 
 ## Trying a plugin by hand
 
-In a window, the real editor and plugins with a button per fixture, buttons for what the
-Code View preferences set, and what the plugins said back under them (`:q` closes it). The Lua isn't compiled in, so run it again after
-an edit:
-
-```sh
-cargo run --example harness [fixtures/edit.json]
-```
-
 In a terminal, with no app around it:
 
 ```sh
@@ -163,14 +160,13 @@ The whole port on this library: `./run-port.sh [repository]`.
 
 ## Tests
 
-`./test.sh` runs them all, without opening a window:
+`./test.sh` runs them all, without opening a window on the desktop (Linux, with
+`gtk4-broadwayd`):
 
 - `editor/pack/sourcegit/start/<plugin>/test/*_spec.lua`, on a real editor
   (`bemtvi --test-plugin <plugin>`): what a plugin shows, and its keys;
-- `tests/ffi.rs`, the ABI on mitsuami's headless backend: the real plugins, calls and
-  their errors, events, quitting, destroying. No pixels: headless has no surface;
-- `../tests/`, the port's C# on the same backend, through the library's `test-host` feature,
-  with real git in temporary repositories, and temporary preferences: what `ApplyChunk` does
+- `../tests/`, the port's C# in the app, on a private Broadway display (GTK's in-memory one),
+  with this library, the real editor and real git in temporary repositories, and temporary preferences: what `ApplyChunk` does
   to the index and the file; a change from git through `DiffJson`, the plugin and back to
   `git apply`; the toolbar; a pane keeping its editor; the blame window. An argument to it runs
   the tests with that in their name.
@@ -178,16 +174,18 @@ The whole port on this library: `./run-port.sh [repository]`.
 ## Adding a plugin
 
 Add `editor/pack/sourcegit/start/<name>/`, with `lua/<name>/init.lua`, specs and a
-fixture, and call it with `CodeView`'s `Call` (`require(module)[function](json)`).
+fixture, and call it with `CodeView.CallPlugin` (`require(module)[function](json)`).
 
 ## What belongs in bemtvi
 
-What a plugin or the ABI would have to work around goes in bemtvi instead
+What a plugin or the editor's extension would have to work around goes in bemtvi instead
 (the `../../../bemtvi` checkout, on its branch, not `main`), with its tests and docs: `views_only`, `mount{ here }`, `exec_lua_with` and
 building the `Editor` outside a view all came from here.
 
 ## Dependencies
 
 `../mitsuami`, `../mitsuami-extras` and `../bemtvi` are sibling checkouts, as `edge.yml` makes
-them. The `[patch]` sections in `Cargo.toml` are what keep one mitsuami: bemtvi takes 2.1 from
-crates.io and extras its C ABI from the release's tag, and both build against the sibling here.
+them, each on the branch its C API is on until it's released (mitsuami `c-api`, extras
+`c-header`, bemtvi `mimi-editor-extension`). The `[patch]` sections in `Cargo.toml` are what
+keep one mitsuami: bemtvi and extras take it from mitsuami's c-api branch, and both build
+against the sibling here.

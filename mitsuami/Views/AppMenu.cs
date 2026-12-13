@@ -96,27 +96,29 @@ namespace SourceGit.Views
         }
 
         /// <summary>The app's menus on macOS, as upstream's (its
-        /// <c>NativeMenu</c>); elsewhere the launcher's own, behind its
-        /// menu button, which no other window has, as upstream's.</summary>
+        /// <c>NativeMenu</c>); elsewhere the launcher's own menu bar, which
+        /// no other window has, as upstream's menu. Upstream's is a button
+        /// before the tabs on Windows; mitsuami has no setting for that
+        /// now, so Windows shows the window's menu bar too.</summary>
         private static void Set()
         {
-            var menus = Sections().Select(s => new Submenu(s.Title, s.Commands.Select(Entry).ToList())).ToList();
+            var menus = Sections().Select(s => (MenuEntry)new Submenu(s.Title, s.Commands.Select(Entry).ToList())).ToList();
             if (Mac)
-                MenuBar.Set(menus);
+                Application.MenuBar = menus;
             else
-                MenuBar.Set(App.MainWindow, menus);
+                App.MainWindow.MenuBar = menus;
         }
 
         private static MenuEntry Entry(Command command) =>
             command == null
-                ? MenuSeparator.Instance
+                ? new MenuSeparator()
                 : command.Submenu != null
                 ? new Submenu(command.Title, command.Submenu())
                 : new MenuItem(command.Title, command.Run)
                 {
                     Shortcut = command.Key,
-                    Enabled = command.Enabled?.Invoke() ?? true,
-                    Checked = command.Checked?.Invoke(),
+                    IsEnabled = command.Enabled?.Invoke() ?? true,
+                    IsChecked = command.Checked?.Invoke(),
                     Role = command.Role,
                 };
 
@@ -124,9 +126,11 @@ namespace SourceGit.Views
 
         private static bool Mac => OperatingSystem.IsMacOS();
 
-        private static Shortcut Primary(char c) => Shortcut.Of(c).WithPrimary();
+        private static Shortcut Primary(char c, ShortcutModifierFlags more = ShortcutModifierFlags.None) =>
+            new(c, ShortcutModifierFlags.Primary | more);
 
-        private static Shortcut Primary(Key key) => Shortcut.Of(key).WithPrimary();
+        private static Shortcut Primary(Key key, ShortcutModifierFlags more = ShortcutModifierFlags.None) =>
+            new(key, ShortcutModifierFlags.Primary | more);
 
         /// <summary>Every menu and command, in order: the first, titled with
         /// the app's name, is its app menu on macOS.</summary>
@@ -186,7 +190,7 @@ namespace SourceGit.Views
                 Page(1, "WorkingCopy", '2', Worktree),
                 Page(2, "Stashes", '3', Worktree),
                 null,
-                new("Search Commits", Primary('f').WithShift(), () =>
+                new("Search Commits", Primary('f', ShortcutModifierFlags.Shift), () =>
                 {
                     var histories = Repo().Histories;
                     histories.IsSearchingCommits = !histories.IsSearchingCommits;
@@ -201,14 +205,14 @@ namespace SourceGit.Views
                 },
                 // Upstream's ⌘⌥P opens its workspace menu; here a palette of
                 // them, as ⌘P's of the tabs.
-                new("Go to Workspace…", Primary('p').WithAlt(), () => s_launcher.CommandPalette = new WorkspaceCommandPalette(s_launcher)),
+                new("Go to Workspace…", Primary('p', ShortcutModifierFlags.Alt), () => s_launcher.CommandPalette = new WorkspaceCommandPalette(s_launcher)),
                 // Upstream's: ⌘⌥← and ⌘⌥→ on macOS, Ctrl+Shift+Tab and
                 // Ctrl+Tab elsewhere.
-                new("Show Previous Tab", Mac ? Primary(Key.Left).WithAlt() : Primary(Key.Tab).WithShift(), () => s_launcher.GotoPrevTab())
+                new("Show Previous Tab", Mac ? Primary(Key.Left, ShortcutModifierFlags.Alt) : Primary(Key.Tab, ShortcutModifierFlags.Shift), () => s_launcher.GotoPrevTab())
                 {
                     Description = App.Text("Hotkeys.Global.GotoPrevTab"),
                 },
-                new("Show Next Tab", Mac ? Primary(Key.Right).WithAlt() : Primary(Key.Tab), () => s_launcher.GotoNextTab())
+                new("Show Next Tab", Mac ? Primary(Key.Right, ShortcutModifierFlags.Alt) : Primary(Key.Tab), () => s_launcher.GotoNextTab())
                 {
                     Description = App.Text("Hotkeys.Global.GotoNextTab"),
                 },
@@ -224,29 +228,29 @@ namespace SourceGit.Views
 
             var repository = new List<Command>
             {
-                new("Commands…", Primary('p').WithShift(), () => s_launcher.CommandPalette = new ViewModels.RepositoryCommandPalette(Repo()), Repository)
+                new("Commands…", Primary('p', ShortcutModifierFlags.Shift), () => s_launcher.CommandPalette = new ViewModels.RepositoryCommandPalette(Repo()), Repository)
                 {
                     Description = App.Text("Hotkeys.Repo.OpenCommandPalette"),
                 },
                 null,
                 new(App.Text("Fetch"), Primary(Key.Down), () => _ = Repo().FetchAsync(true), Repository) { Description = App.Text("Hotkeys.Repo.Fetch") },
-                new(App.Text("Pull"), Primary(Key.Down).WithShift(), () => _ = Repo().PullAsync(true), Worktree) { Description = App.Text("Hotkeys.Repo.Pull") },
-                new(App.Text("Push"), Primary(Key.Up).WithShift(), () => _ = Repo().PushAsync(true), Repository) { Description = App.Text("Hotkeys.Repo.Push") },
+                new(App.Text("Pull"), Primary(Key.Down, ShortcutModifierFlags.Shift), () => _ = Repo().PullAsync(true), Worktree) { Description = App.Text("Hotkeys.Repo.Pull") },
+                new(App.Text("Push"), Primary(Key.Up, ShortcutModifierFlags.Shift), () => _ = Repo().PushAsync(true), Repository) { Description = App.Text("Hotkeys.Repo.Push") },
                 null,
                 new("New Branch…", Primary('b'), () => Repo().CreateNewBranch(), Repository) { Description = App.Text("Hotkeys.Repo.CreateBranch") },
-                new("New Branch from Commit…", Primary('b').WithShift(), () =>
+                new("New Branch from Commit…", Primary('b', ShortcutModifierFlags.Shift), () =>
                 {
                     if (Repo() is { } repo && repo.CanCreatePopup() && repo.GetSelectedCommitInHistory() is { } commit)
                         repo.ShowPopup(new ViewModels.CreateBranch(repo, commit));
                 }, OneCommit),
-                new("New Tag from Commit…", Primary('t').WithShift(), () =>
+                new("New Tag from Commit…", Primary('t', ShortcutModifierFlags.Shift), () =>
                 {
                     if (Repo() is { } repo && repo.CanCreatePopup() && repo.GetSelectedCommitInHistory() is { } commit)
                         repo.ShowPopup(new ViewModels.CreateTag(repo, commit));
                 }, OneCommit),
                 null,
-                new("Go to Parent", Shortcut.Of(Key.Down).WithAlt(), () => _ = GoToParent(Repo()), OneCommit) { Description = App.Text("Hotkeys.Repo.GoToParent") },
-                new("Go to Child", Shortcut.Of(Key.Up).WithAlt(), () => _ = GoToChild(Repo()), OneCommit) { Description = App.Text("Hotkeys.Repo.GoToChild") },
+                new("Go to Parent", new Shortcut(Key.Down, ShortcutModifierFlags.Alt), () => _ = GoToParent(Repo()), OneCommit) { Description = App.Text("Hotkeys.Repo.GoToParent") },
+                new("Go to Child", new Shortcut(Key.Up, ShortcutModifierFlags.Alt), () => _ = GoToChild(Repo()), OneCommit) { Description = App.Text("Hotkeys.Repo.GoToChild") },
                 null,
                 new(App.Text("HistoriesDetailsStandalone"), Primary('n'), () => _ = HistoryWindows.ShowDetails(Repo(), Repo().Histories.DetailContext),
                     () => History() && Repo().Histories.IsOpenAsStandaloneVisible),
@@ -323,28 +327,31 @@ namespace SourceGit.Views
             if (commits.Count <= 1)
                 return Task.FromResult(commits.FirstOrDefault());
             var done = new TaskCompletionSource<Models.Commit>();
-            var sheet = new Window(App.MainWindow, title, 520);
+            var sheet = new Window(title, new Size(520, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(App.MainWindow);
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            var list = new ListView<Models.Commit>(c => c.SHA, c =>
+            // The list is made for these commits and not refreshed: rows
+            // per commit object do.
+            var list = new ListView<Models.Commit>(c =>
             {
                 var row = new Row { Gap = Metrics.RowGap, AlignItems = Align.Center, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
-                row.Add(new Text(c.SHA[..10]) { Style = TextStyle.Monospace, Color = Color.SecondaryLabel });
-                var subject = new Text(c.Subject) { MaxLines = 1 };
+                row.Add(new TextBlock(c.SHA[..10]) { TextStyle = TextStyle.Monospace, TextColor = SemanticColor.SecondaryLabel });
+                var subject = new TextBlock(c.Subject) { MaxLines = 1 };
                 subject.Shrink = 1;
                 subject.MinWidth = 0;
                 row.Add(subject);
                 return row;
-            }, itemAnimations: false)
+            })
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 28,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = commits,
             };
             // As tall as its rows, up to about eight; then it scrolls.
             list.MaxHeight = 8 * 28 + 12;
             list.SelectedItems = [commits[0]];
             column.Add(list);
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var cancel = new Button(Popups.ButtonText("Cancel"));
             var ok = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
             buttons.Add(cancel);
@@ -354,11 +361,11 @@ namespace SourceGit.Views
             void Close(Models.Commit picked)
             {
                 if (done.TrySetResult(picked))
-                    sheet.Destroy();
+                    sheet.Close();
             }
-            ok.Click += () => Close(list.SelectedItem);
-            list.Activated += Close;
-            cancel.Click += () => Close(null);
+            ok.Clicked += () => Close(list.SelectedItem);
+            list.ItemActivated += Close;
+            cancel.Clicked += () => Close(null);
             sheet.Closed += () => done.TrySetResult(null);
             return done.Task;
         }

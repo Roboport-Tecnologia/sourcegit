@@ -1,6 +1,7 @@
 #!/bin/sh
-# Every automated test of the code view: each plugin's specs, the C ABI's on mitsuami's
-# headless backend, then the port's C# views on it, with real git. None opens a window.
+# Every automated test of the port: each code view plugin's specs, then the C# views with real
+# git and the real editor, on a private Broadway display (GTK's in-memory one), so nothing opens
+# on the desktop. Linux, with gtk4-broadwayd.
 set -e
 cd "$(dirname "$0")"
 # The bemtvi checkout the library embeds (`../../../bemtvi`): the plugins use what it adds.
@@ -12,10 +13,13 @@ bemtvi=$(cargo metadata --manifest-path "$checkout/Cargo.toml" --format-version 
 for plugin in editor/pack/sourcegit/start/*/; do
   "$bemtvi" --test-plugin "$plugin"
 done
-cargo test --test ffi
-# `run-port.sh` builds the library again without the headless host.
-cargo build --lib --features test-host
+cargo build --lib
 target=$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
-library="$target/debug/libsourcegit_codeview.so"
-[ "$(uname)" = Darwin ] && library="$target/debug/libsourcegit_codeview.dylib"
-MITSUAMI_FFI="$library" dotnet run --project ../tests/SourceGit.Mitsuami.Tests.csproj
+dotnet build ../tests/SourceGit.Mitsuami.Tests.csproj -nologo -v quiet
+display=:$((90 + $$ % 9))
+gtk4-broadwayd "$display" >/dev/null 2>&1 &
+broadway=$!
+trap 'kill $broadway 2>/dev/null' EXIT
+sleep 1
+GDK_BACKEND=broadway BROADWAY_DISPLAY="$display" MITSUAMI_LIBRARY="$target/debug/libmitsuami.so" \
+  dotnet run --no-build --project ../tests/SourceGit.Mitsuami.Tests.csproj -- "$@"

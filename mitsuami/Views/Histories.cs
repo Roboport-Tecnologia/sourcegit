@@ -23,6 +23,13 @@ namespace SourceGit.Views
 
             var rows = new CommitGraphRows(vm.Graph);
             var index = new Dictionary<string, int>();
+            // A refresh brings new commits under the same SHAs: each SHA
+            // keeps its row object, so the table, which keys its rows by
+            // their items, keeps their rows, and their cells show the new
+            // commits.
+            var bySha = new Dictionary<string, CommitRow>();
+            CommitRow RowOf(Models.Commit commit) =>
+                commit != null && bySha.TryGetValue(commit.SHA, out var row) ? row : null;
             // Every cell of a row has upstream's menu, built as it opens for
             // the row's commit: the platform's tables show the menu of the
             // cell under the pointer.
@@ -30,26 +37,25 @@ namespace SourceGit.Views
 
             // mitsuami's tables can't hide columns: showing or hiding one
             // makes the table again, which keeps its commits and selection.
-            TableView<Models.Commit> Table()
+            TableView<CommitRow> Table()
             {
-                var columns = new List<TableColumn<Models.Commit>>
+                var columns = new List<TableColumn<CommitRow>>
                 {
-                    new(App.Text("Histories.Header.GraphAndSubject"), c => SubjectCell(vm, c, () => rows, index, live), Expand: true,
-                        FillsRow: true),
+                    new(App.Text("Histories.Header.GraphAndSubject"), r => SubjectCell(vm, r, () => rows, index, live))
+                    {
+                        Flags = TableColumnFlags.Expand | TableColumnFlags.FillsRow,
+                    },
                 };
                 if (vm.IsAuthorColumnVisible)
-                    columns.Add(new(App.Text("Histories.Header.Author"), c => AuthorCell(c, live), Width: (float)Math.Max(80, vm.AuthorColumnWidth)));
+                    columns.Add(new(App.Text("Histories.Header.Author"), r => AuthorCell(r, live)) { Width = (float)Math.Max(80, vm.AuthorColumnWidth) });
                 if (vm.IsSHAColumnVisible)
-                    columns.Add(new(App.Text("Histories.Header.SHA"), c => ShaCell(c, live), Width: 100));
+                    columns.Add(new(App.Text("Histories.Header.SHA"), r => ShaCell(r, live)) { Width = 100 });
                 if (vm.IsAuthorTimeColumnVisible)
-                    columns.Add(new(App.Text("Histories.Header.AuthorTime"), c => TimeCell(c, live, commit => commit.AuthorTime), Width: 160));
+                    columns.Add(new(App.Text("Histories.Header.AuthorTime"), r => TimeCell(r, live, commit => commit.AuthorTime)) { Width = 160 });
                 if (vm.IsCommitTimeColumnVisible)
-                    columns.Add(new(App.Text("Histories.Header.CommitTime"), c => TimeCell(c, live, commit => commit.CommitterTime), Width: 160));
+                    columns.Add(new(App.Text("Histories.Header.CommitTime"), r => TimeCell(r, live, commit => commit.CommitterTime)) { Width = 160 });
 
-                var table = new TableView<Models.Commit>(c => c.SHA, columns, SelectionMode.Multiple, itemAnimations: false)
-                {
-                    EstimatedRowHeight = CommitGraphRows.RowHeight,
-                };
+                var table = new TableView<CommitRow>(columns) { SelectionMode = SelectionMode.Multiple };
                 table.Grow = 1;
 
                 // A refresh brings new commits under the same SHAs, whose rows
@@ -58,23 +64,38 @@ namespace SourceGit.Views
                 {
                     rows = new CommitGraphRows(vm.Graph);
                     index.Clear();
+                    var kept = new Dictionary<string, CommitRow>(commits.Count);
+                    var items = new List<CommitRow>(commits.Count);
                     for (var i = 0; i < commits.Count; i++)
-                        index[commits[i].SHA] = i;
-                    table.Items = commits;
-                    live.Show(commits);
+                    {
+                        var commit = commits[i];
+                        index[commit.SHA] = i;
+                        if (!kept.ContainsKey(commit.SHA))
+                        {
+                            var row = RowOf(commit) ?? new CommitRow();
+                            row.Commit = commit;
+                            kept[commit.SHA] = row;
+                            items.Add(row);
+                        }
+                    }
+                    bySha = kept;
+                    table.Items = items;
+                    live.Show();
                 }, owner: table);
                 // A commit navigated to (a parent, a branch, a tag) is
                 // scrolled to, as upstream's; one the user picked is in view
                 // already.
                 Bind.OneWay(vm, nameof(vm.SelectedCommits), () => vm.SelectedCommits ?? [], selected =>
                 {
-                    table.SelectedItems = selected;
-                    if (selected is [var commit])
-                        table.ScrollTo(commit);
+                    var picked = selected.Select(RowOf).Where(r => r != null).ToList();
+                    table.SelectedItems = picked;
+                    if (picked is [var row])
+                        table.ScrollTo(row);
                 }, owner: table);
-                table.SelectionChanged += selected => vm.SelectedCommits = selected.ToList();
-                table.Activated += commit =>
+                table.SelectionChanged += selected => vm.SelectedCommits = selected.Select(r => r.Commit).ToList();
+                table.ItemActivated += row =>
                 {
+                    var commit = row.Commit;
                     if (vm.Bisect != null)
                         vm.CheckoutCommitDetached(commit);
                     else
@@ -87,16 +108,16 @@ namespace SourceGit.Views
             Bind.OneWay(vm, nameof(vm.Graph), () => vm.Graph, graph =>
             {
                 rows = new CommitGraphRows(graph);
-                live.Show(vm.Commits ?? []);
+                live.Show();
             }, owner: page);
             // The dots and bisect marks follow the branch's tracking and
             // the bisect.
-            Bind.OneWay(vm, nameof(vm.CurrentBranch), () => vm.CurrentBranch, _ => live.Show(vm.Commits ?? []), owner: page);
-            Bind.OneWay(vm, nameof(vm.Bisect), () => vm.Bisect, _ => live.Show(vm.Commits ?? []), owner: page);
+            Bind.OneWay(vm, nameof(vm.CurrentBranch), () => vm.CurrentBranch, _ => live.Show(), owner: page);
+            Bind.OneWay(vm, nameof(vm.Bisect), () => vm.Bisect, _ => live.Show(), owner: page);
 
             // The commits over their details, split by the platform's
             // divider; upstream's least heights are 100 and 28.
-            var split = new Split { Orientation = Orientation.Vertical };
+            var split = new SplitView { Orientation = Orientation.Vertical };
             split.Grow = 1;
             split.MinHeight = 0;
             var top = new Column { AlignItems = Align.Stretch };
@@ -116,7 +137,7 @@ namespace SourceGit.Views
                 top.Add(table);
             }
             vm.PropertyChanged += ColumnsChanged;
-            page.Forgotten += () => vm.PropertyChanged -= ColumnsChanged;
+            page.Destroyed += () => vm.PropertyChanged -= ColumnsChanged;
             // The tab view stands off the divider and the window's edges
             // by the platform's spacing.
             var details = new Column { AlignItems = Align.Stretch, Padding = Spacing.Md };
@@ -132,7 +153,7 @@ namespace SourceGit.Views
             // tab). Upstream's two-column layout puts the details beside
             // the commits, halfway across.
             var gone = false;
-            split.Forgotten += () => gone = true;
+            split.Destroyed += () => gone = true;
             var halving = 0;
             async void Halve()
             {
@@ -141,12 +162,12 @@ namespace SourceGit.Views
                 for (var tries = 0; tries < 100; tries++)
                 {
                     await System.Threading.Tasks.Task.Delay(50);
-                    if (gone || mine != halving)
+                    if (gone || split.IsDestroyed || mine != halving)
                         return;
                     var frame = split.Frame;
                     if ((across ? frame.Width : frame.Height) is var length and > 0)
                     {
-                        split.Position = Math.Floor(length / 2);
+                        split.Value = Math.Floor(length / 2);
                         return;
                     }
                 }
@@ -171,38 +192,38 @@ namespace SourceGit.Views
         /// does, keeping the divider's place.</summary>
         private static Node DetailsBar(ViewModels.Repository repo, ViewModels.Histories vm, Node details)
         {
-            var bar = new Row { AlignItems = Align.Center, Justify = Justify.End, Gap = Spacing.Xs };
-            bar.Padding = new Thickness(Spacing.None, Spacing.Sm, Spacing.Xs, Spacing.Sm);
+            var bar = new Row { AlignItems = Align.Center, JustifyContent = Justify.End, Gap = Spacing.Xs };
+            bar.Padding = new Edges(Spacing.None, Spacing.Sm, Spacing.Xs, Spacing.Sm);
 
             var open = new Button(App.Text("HistoriesDetailsStandalone"))
             {
-                Icon = Icons.Get("OpenAsStandalone", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("HistoriesDetailsStandalone"),
             };
-            open.Click += async () => await HistoryWindows.ShowDetails(repo, vm.DetailContext);
+            open.SetIcon(Icons.Get("OpenAsStandalone", 12));
+            open.Clicked += async () => await HistoryWindows.ShowDetails(repo, vm.DetailContext);
             bar.Add(open);
 
             var collapse = new ToggleButton(App.Text("CommitDetail.CollapseToBottom"))
             {
-                Icon = Icons.Get("CollapseToBottom", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("CommitDetail.CollapseToBottom"),
             };
-            collapse.Changed += on => vm.IsCollapseDetails = on;
+            collapse.SetIcon(Icons.Get("CollapseToBottom", 12));
+            collapse.Toggled += on => vm.IsCollapseDetails = on;
             bar.Add(collapse);
 
             var pref = ViewModels.Preferences.Instance;
             void Show()
             {
                 var across = pref.UseTwoColumnsLayoutInHistories;
-                open.IsVisible = vm.IsOpenAsStandaloneVisible;
-                collapse.IsVisible = !across;
+                open.IsHidden = !vm.IsOpenAsStandaloneVisible;
+                collapse.IsHidden = across;
                 collapse.IsChecked = vm.IsCollapseDetails;
-                details.IsVisible = across || !vm.IsCollapseDetails;
-                bar.IsVisible = !across || vm.IsOpenAsStandaloneVisible;
+                details.IsHidden = !(across || !vm.IsCollapseDetails);
+                bar.IsHidden = !(!across || vm.IsOpenAsStandaloneVisible);
             }
             Bind.OneWay(vm, nameof(vm.IsCollapseDetails), () => vm.IsCollapseDetails, _ => Show(), owner: bar);
             Bind.OneWay(vm, nameof(vm.IsOpenAsStandaloneVisible), () => vm.IsOpenAsStandaloneVisible, _ => Show(), owner: bar);
@@ -214,30 +235,32 @@ namespace SourceGit.Views
         /// tags, then the subject on one line: bold for the commit checked
         /// out, and in the secondary colour if it isn't in the current
         /// branch (upstream fades it).</summary>
-        private static Node SubjectCell(ViewModels.Histories vm, Models.Commit commit, Func<CommitGraphRows> rows, Dictionary<string, int> index, LiveCells live)
+        private static Node SubjectCell(ViewModels.Histories vm, CommitRow row, Func<CommitGraphRows> rows, Dictionary<string, int> index, LiveCells live)
         {
             var cell = new Row { AlignItems = Align.Center };
-            var graph = new CommitGraphCell(rows) { AlignSelf = Align.Stretch };
-            cell.Add(graph);
+            var graph = new CommitGraphCell(rows);
+            graph.View.AlignSelf = Align.Stretch;
+            cell.Add(graph.View);
             // Upstream's ahead/behind dot and bisect mark, 2 in.
-            var status = new CommitStatusDot { Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
-            cell.Add(status);
+            var status = new CommitStatusDot();
+            status.View.Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
+            cell.Add(status.View);
             var bisect = new BisectMark();
             cell.Add(bisect.View);
             // Upstream's 2 before the labels and 4 after them.
             var refs = new CommitRefs();
-            refs.View.Margin = new Thickness(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Xs);
+            refs.View.Margin = new Edges(Spacing.None, Spacing.Xs, Spacing.None, Spacing.Xs);
             cell.Add(refs.View);
-            var subject = new Text { MaxLines = 1 };
+            var subject = new TextBlock { MaxLines = 1 };
             subject.Grow = 1;
             cell.Add(subject);
-            live.Add(cell, commit, c =>
+            live.Add(cell, row, c =>
             {
                 graph.Show(index.GetValueOrDefault(c.SHA), c.LeftMargin);
                 status.Show(c, vm.CurrentBranch);
                 bisect.Show(c, vm.Bisect);
                 refs.Show(c, vm.HasSingleRemote);
-                subject.Value = c.Subject;
+                subject.Text = c.Subject;
                 Emphasis(subject, c);
             });
             return cell;
@@ -245,50 +268,50 @@ namespace SourceGit.Views
 
         /// <summary>Upstream's: the author's 16-point avatar 4 in, then
         /// their name 8 after it.</summary>
-        private static Node AuthorCell(Models.Commit commit, LiveCells live)
+        private static Node AuthorCell(CommitRow row, LiveCells live)
         {
-            var cell = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
+            var cell = new Row { AlignItems = Align.Center, Gap = Spacing.Sm, Padding = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs) };
             var avatar = new Avatar(16, menu: false);
             cell.Add(avatar.View);
-            var name = new Text { MaxLines = 1 };
+            var name = new TextBlock { MaxLines = 1 };
             name.Grow = 1;
             name.Width = 0;
             cell.Add(name);
-            live.Add(cell, commit, c =>
+            live.Add(cell, row, c =>
             {
                 avatar.User = c.Author;
-                name.Value = c.Author.Name;
+                name.Text = c.Author.Name;
                 Emphasis(name, c);
             });
             return cell;
         }
 
-        private static Node ShaCell(Models.Commit commit, LiveCells live)
+        private static Node ShaCell(CommitRow row, LiveCells live)
         {
-            var sha = new Text { Style = TextStyle.Monospace, MaxLines = 1 };
-            live.Add(sha, commit, c =>
+            var sha = new TextBlock { TextStyle = TextStyle.Monospace, MaxLines = 1 };
+            live.Add(sha, row, c =>
             {
-                sha.Value = c.SHA.Length > 10 ? c.SHA[..10] : c.SHA;
+                sha.Text = c.SHA.Length > 10 ? c.SHA[..10] : c.SHA;
                 Emphasis(sha, c);
             });
             return sha;
         }
 
-        private static Node TimeCell(Models.Commit commit, LiveCells live, Func<Models.Commit, ulong> time)
+        private static Node TimeCell(CommitRow row, LiveCells live, Func<Models.Commit, ulong> time)
         {
-            var text = new Text { MaxLines = 1 };
-            live.Add(text, commit, c =>
+            var text = new TextBlock { MaxLines = 1 };
+            live.Add(text, row, c =>
             {
-                text.Value = TimeText(time(c));
+                text.Text = TimeText(time(c));
                 Emphasis(text, c);
             });
             return text;
         }
 
-        private static void Emphasis(Text text, Models.Commit commit)
+        private static void Emphasis(TextBlock text, Models.Commit commit)
         {
-            text.Weight = commit.IsCurrentHead ? FontWeight.Bold : FontWeight.Regular;
-            text.Color = commit.IsMerged ? Color.Label : Color.SecondaryLabel;
+            text.FontWeight = commit.IsCurrentHead ? FontWeight.Bold : FontWeight.Regular;
+            text.TextColor = commit.IsMerged ? SemanticColor.Label : SemanticColor.SecondaryLabel;
         }
 
         /// <summary>Upstream's <c>CommitTimeTextBlock</c>: a date and time,
@@ -327,40 +350,33 @@ namespace SourceGit.Views
             return diffYear == 1 ? App.Text("Period.LastYear") : App.Text("Period.YearsAgo", diffYear);
         }
 
+        /// <summary>A commit's row in the table: one per SHA, which a
+        /// refresh points at the new commit.</summary>
+        private sealed class CommitRow
+        {
+            public Models.Commit Commit { get; set; }
+        }
+
         /// <summary>The cells the table shows, each with how it shows its
-        /// commit, so they follow the commits a refresh brings.</summary>
+        /// row's commit, so they follow the commits a refresh brings.</summary>
         private sealed class LiveCells(Func<Models.Commit, IReadOnlyList<MenuEntry>> menu)
         {
-            private readonly Dictionary<Node, (string Sha, Action<Models.Commit> Show)> _cells = [];
-            private readonly Dictionary<Node, Models.Commit> _shown = [];
+            private readonly Dictionary<Node, (CommitRow Row, Action<Models.Commit> Show)> _cells = [];
 
-            public void Add(Node cell, Models.Commit commit, Action<Models.Commit> show)
+            public void Add(Node cell, CommitRow row, Action<Models.Commit> show)
             {
-                show(commit);
-                _shown[cell] = commit;
-                _cells[cell] = (commit.SHA, c =>
-                {
-                    _shown[cell] = c;
-                    show(c);
-                });
-                cell.ContextMenuOnOpen = () => menu(_shown[cell]);
-                cell.Forgotten += () =>
-                {
-                    _cells.Remove(cell);
-                    _shown.Remove(cell);
-                };
+                show(row.Commit);
+                _cells[cell] = (row, show);
+                cell.ContextMenuBuilder = () => menu(row.Commit);
+                cell.Destroyed += () => _cells.Remove(cell);
             }
 
-            public void Show(IReadOnlyList<Models.Commit> commits)
+            /// <summary>Shows every cell's commit again: a refresh's, or the
+            /// same one with the graph, branch or bisect changed.</summary>
+            public void Show()
             {
-                var bySha = new Dictionary<string, Models.Commit>(commits.Count);
-                foreach (var c in commits)
-                    bySha[c.SHA] = c;
-                foreach (var (sha, show) in _cells.Values.ToArray())
-                {
-                    if (bySha.TryGetValue(sha, out var commit))
-                        show(commit);
-                }
+                foreach (var (row, show) in _cells.Values.ToArray())
+                    show(row.Commit);
             }
         }
     }

@@ -25,9 +25,9 @@ namespace SourceGit.Views
             // is kept.
             var layout = ViewModels.Preferences.Instance.Layout;
             var leftWidth = layout.StashesLeftWidth.Value;
-            var split = new Split { Position = OperatingSystem.IsWindows() && leftWidth == 300 ? 350 : leftWidth };
+            var split = new SplitView { Value = OperatingSystem.IsWindows() && leftWidth == 300 ? 350 : leftWidth };
             split.Grow = 1;
-            split.Changed += width => layout.StashesLeftWidth = new Avalonia.Controls.GridLength(width);
+            split.NumberChanged += width => layout.StashesLeftWidth = new Avalonia.Controls.GridLength(width);
             var left = Left(repo, vm);
             left.MinWidth = 300;
             split.Add(left);
@@ -46,12 +46,12 @@ namespace SourceGit.Views
             var stashBar = Bar("Stashes", "Stashes.Stashes", vm, nameof(vm.Stashes), () => vm.Stashes?.Count ?? 0);
             var clear = new Button(App.Text("Repository.ClearStashes"))
             {
-                Icon = Icons.Get("RemoveAll", 13),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.ClearStashes"),
             };
-            clear.Click += vm.ClearStashes;
+            clear.SetIcon(Icons.Get("RemoveAll", 13));
+            clear.Clicked += vm.ClearStashes;
             stashBar.Add(clear);
             column.Add(stashBar);
             column.Add(new Separator());
@@ -92,11 +92,11 @@ namespace SourceGit.Views
         {
             var bar = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = Metrics.Bar };
             bar.Shrink = 0;
-            bar.Add(new Icon(Icons.Get(icon)) { Size = 14, Color = Color.SecondaryLabel });
+            bar.Add(Symbol(icon, 14, SemanticColor.SecondaryLabel));
             // One line, cut off in a narrow column so the buttons keep
             // their room.
-            var text = new Text { Weight = FontWeight.Bold, Color = Color.SecondaryLabel, MaxLines = 1 };
-            Bind.OneWay(vm, countProperty, count, c => text.Value = $"{App.Text(title)} ({c})", owner: bar);
+            var text = new TextBlock { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 };
+            Bind.OneWay(vm, countProperty, count, c => text.Text = $"{App.Text(title)} ({c})", owner: bar);
             bar.Add(text);
             var space = new Column();
             space.Grow = 1;
@@ -112,7 +112,7 @@ namespace SourceGit.Views
         /// </summary>
         private static ListView<Models.Stash> StashList(ViewModels.Repository repo, ViewModels.StashesPage vm)
         {
-            var list = new ListView<Models.Stash>(s => s.SHA, s => Row(repo, vm, s), itemAnimations: false) { EstimatedRowHeight = 50 };
+            var list = new ListView<Models.Stash>(s => Row(repo, vm, s)) { SelectionMode = SelectionMode.Single };
             Bind.OneWay(vm, nameof(vm.VisibleStashes), () => vm.VisibleStashes, s => list.Items = s ?? [], owner: list);
             Bind.OneWay(vm, nameof(vm.SelectedStash), () => vm.SelectedStash, s =>
             {
@@ -120,16 +120,16 @@ namespace SourceGit.Views
                     list.SelectedItems = s != null && list.Items.FirstOrDefault(i => i.SHA == s.SHA) is { } shown ? [shown] : [];
             }, owner: list);
             list.SelectionChanged += selected => vm.SelectedStash = selected.Count > 0 ? selected[0] : null;
-            list.Activated += vm.Apply;
+            list.ItemActivated += vm.Apply;
 
             void Drop()
             {
                 if (vm.SelectedStash is { } stash)
                     vm.Drop(stash);
             }
-            list.OnKey(Shortcut.Of(Key.Delete), Drop);
-            list.OnKey(Shortcut.Of(Key.Backspace), Drop);
-            list.OnKey(Shortcut.Of('c').WithPrimary(), () =>
+            list.OnKey(new Shortcut(Key.Delete), Drop);
+            list.OnKey(new Shortcut(Key.Backspace), Drop);
+            list.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () =>
             {
                 if (vm.SelectedStash is { } stash)
                     Clipboard.SetText(stash.Message);
@@ -139,15 +139,15 @@ namespace SourceGit.Views
 
         private static Node Row(ViewModels.Repository repo, ViewModels.StashesPage vm, Models.Stash stash)
         {
-            var row = new Column { AlignItems = Align.Stretch, Justify = Justify.SpaceBetween, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
+            var row = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.SpaceBetween, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
             row.ToolTip = stash.Message;
-            row.ContextMenuOnOpen = () => Menu(repo, vm, stash);
+            row.ContextMenuBuilder = () => Menu(repo, vm, stash);
 
             var top = new Mitsuamia.Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            var name = new Text(stash.Name) { Color = s_name, MaxLines = 1 };
+            var name = new TextBlock(stash.Name) { TextColor = s_name, MaxLines = 1 };
             name.Grow = 1;
             top.Add(name);
-            top.Add(new Text(Models.DateTimeFormat.Format(stash.Time)) { Color = Color.SecondaryLabel });
+            top.Add(new TextBlock(Models.DateTimeFormat.Format(stash.Time)) { TextColor = SemanticColor.SecondaryLabel });
             row.Add(top);
             row.Add(Subject(stash.Subject));
             return row;
@@ -172,13 +172,16 @@ namespace SourceGit.Views
             }
             if (prefix != null)
             {
-                var chip = new Mitsuamia.Row { AlignItems = Align.Center, Padding = new Thickness(Spacing.Xs, Spacing.Sm) };
+                var chip = new Mitsuamia.Row { AlignItems = Align.Center, Padding = new Edges(Spacing.Xs, Spacing.Sm) };
                 chip.Shrink = 0;
-                chip.Add(new Chip { Inset = new Thickness(0) });
-                chip.Add(new Text(prefix) { Style = TextStyle.Caption, MaxLines = 1 });
+                var pill = Chip();
+                pill.Position = Position.Absolute;
+                pill.Inset = new Edges(0);
+                chip.Add(pill);
+                chip.Add(new TextBlock(prefix) { TextStyle = TextStyle.Caption, MaxLines = 1 });
                 row.Add(chip);
             }
-            var rest = new Text(subject) { MaxLines = 1 };
+            var rest = new TextBlock(subject) { MaxLines = 1 };
             rest.Shrink = 1;
             row.Add(rest);
             return row;
@@ -186,11 +189,9 @@ namespace SourceGit.Views
 
         /// <summary>Behind the branch's name: a pill in upstream's inline
         /// code colour, a light grey in either appearance.</summary>
-        private sealed class Chip() : DrawnWidget("StashChip", 0, 0)
-        {
-            protected override void Draw(Canvas canvas) =>
-                canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.Rgba(128, 128, 128, 56), canvas.Height / 2);
-        }
+        private static DrawnView Chip() => new(new Size(0, 0), (canvas, size) =>
+            canvas.FillRect(new Rect(0, 0, size.Width, size.Height), Color.FromRgb(128, 128, 128, 56), size.Height / 2))
+        { DebugName = "StashChip" };
 
         /// <summary>Upstream's stash menu: apply, a branch from it, drop;
         /// save as a patch; copy its message.</summary>
@@ -201,10 +202,10 @@ namespace SourceGit.Views
                 new MenuItem(App.Text("StashCM.Apply"), () => vm.Apply(stash)),
                 new MenuItem(App.Text("StashCM.Branch"), () => vm.CheckoutBranch(stash)),
                 new MenuItem(App.Text("StashCM.Drop"), () => vm.Drop(stash)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("StashCM.SaveAsPatch"), async () =>
                 {
-                    if (await Dialogs.SaveFile(App.MainWindow, App.Text("StashCM.SaveAsPatch"), "stash.patch") is not { } file)
+                    if (await Dialogs.SaveFileAsync(App.Text("StashCM.SaveAsPatch"), "stash.patch", null, null, App.MainWindow) is not { } file)
                         return;
                     try
                     {
@@ -215,14 +216,14 @@ namespace SourceGit.Views
                         repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
                     }
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("StashCM.CopyMessage"), () => Clipboard.SetText(stash.Message)),
             ];
         }
 
         /// <summary>The selected stash's changes, with upstream's menu and
         /// its ⌘C and ⌘⇧C.</summary>
-        private static ListView ChangeList(ViewModels.Repository repo, ViewModels.StashesPage vm)
+        private static Node ChangeList(ViewModels.Repository repo, ViewModels.StashesPage vm)
         {
             var prefs = ViewModels.Preferences.Instance;
             var list = new ChangeCollection(false);
@@ -234,8 +235,8 @@ namespace SourceGit.Views
             Bind.OneWay(vm, nameof(vm.ChangeSelection), () => vm.ChangeSelection, s => list.Selection = s, owner: owner);
             list.SelectionChanged += s => vm.ChangeSelection = s;
             list.Menu = s => ChangeMenu(repo, vm, s);
-            owner.OnKey(Shortcut.Of('c').WithPrimary(), () => ChangeMenus.CopyPaths(repo, vm.ChangeSelection, false));
-            owner.OnKey(Shortcut.Of('c').WithPrimary().WithShift(), () => ChangeMenus.CopyPaths(repo, vm.ChangeSelection, true));
+            owner.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => ChangeMenus.CopyPaths(repo, vm.ChangeSelection, false));
+            owner.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift), () => ChangeMenus.CopyPaths(repo, vm.ChangeSelection, true));
             return owner;
         }
 
@@ -257,15 +258,15 @@ namespace SourceGit.Views
                 {
                     var path = folder ?? vm.GetAbsPath(selection.Changes[0].Path);
                     menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path))
-                    { Enabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
+                    { IsEnabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
                 }
                 if (menu.Count > 0)
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
             }
             var changes = selection.Changes;
             menu.Add(new MenuItem(App.Text("StashCM.ApplyFileChanges"), () => _ = vm.ApplySelectedChanges(changes)));
             menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutThisRevision"), () => _ = vm.CheckoutFilesAsync(changes)));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("CopyPath"), () => ChangeMenus.CopyPaths(repo, selection, false)));
             menu.Add(new MenuItem(App.Text("CopyFullPath"), () => ChangeMenus.CopyPaths(repo, selection, true)));
             return menu;
@@ -276,8 +277,22 @@ namespace SourceGit.Views
         private static Node Detail(ViewModels.StashesPage vm) =>
             DiffView.Create(vm, nameof(vm.DiffContext), () => vm.DiffContext);
 
-        private static readonly Color s_name = Color.Rgba(255, 140, 0);
+        private static readonly Color s_name = Color.FromRgb(255, 140, 0);
         private static readonly Regex s_on = new(@"^On ([^\s]+)\: ");
         private static readonly Regex s_wip = new(@"^WIP on ([^\s]+)\: ([a-f0-9]{6,64}) ");
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
+        }
     }
 }

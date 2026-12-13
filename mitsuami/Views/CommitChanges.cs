@@ -41,13 +41,13 @@ namespace SourceGit.Views
             string loadingProperty = null, Func<bool> loading = null)
         {
             var layout = ViewModels.Preferences.Instance.Layout;
-            var split = new Split { Position = layout.CommitDetailChangesLeftWidth.IsAbsolute ? layout.CommitDetailChangesLeftWidth.Value : 256 };
+            var split = new SplitView { Value = layout.CommitDetailChangesLeftWidth.IsAbsolute ? layout.CommitDetailChangesLeftWidth.Value : 256 };
             split.Grow = 1;
             split.MinHeight = 0;
-            split.Changed += width => layout.CommitDetailChangesLeftWidth = new(width);
+            split.NumberChanged += width => layout.CommitDetailChangesLeftWidth = new(width);
 
             // Room on both sides of the divider, so neither pane runs into it.
-            var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Thickness(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.Xs) };
+            var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Edges(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.Xs) };
             left.MinWidth = 200;
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
             var search = new SearchInput { Placeholder = App.Text("CommitDetail.Changes.Search") };
@@ -60,7 +60,7 @@ namespace SourceGit.Views
             var prefs = ViewModels.Preferences.Instance;
             var list = new ChangeCollection(false);
             var view = list.View;
-            view.Style = ListStyle.Framed;
+            view.ListStyle = ListStyle.Framed;
             view.Grow = 1;
             view.MinHeight = 0;
             Bind.OneWay(prefs, nameof(prefs.ChangeViewMode), () => prefs.ChangeViewMode, m => list.Mode = m, owner: view);
@@ -70,29 +70,29 @@ namespace SourceGit.Views
             Bind.OneWay(vm, selectionProperty, selection, s => list.Selection = s, owner: view);
             list.SelectionChanged += setSelection;
             list.Menu = menu;
-            view.OnKey(Shortcut.Of('c').WithPrimary(), () => ChangeMenus.CopyPaths(absPath, selection(), false));
-            view.OnKey(Shortcut.Of('c').WithPrimary().WithShift(), () => ChangeMenus.CopyPaths(absPath, selection(), true));
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            view.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary), () => ChangeMenus.CopyPaths(absPath, selection(), false));
+            view.OnKey(new Shortcut('c', ShortcutModifierFlags.Primary | ShortcutModifierFlags.Shift), () => ChangeMenus.CopyPaths(absPath, selection(), true));
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             area.Grow = 1;
             area.MinHeight = 0;
             area.Add(view);
             if (loadingProperty != null)
             {
-                var spinner = new Spinner { AlignSelf = Align.Center };
+                var spinner = new Spinner { AlignSelf = Align.Center, IsRunning = true };
                 area.Add(spinner);
                 Bind.OneWay(vm, loadingProperty, loading, busy =>
                 {
-                    spinner.IsVisible = busy;
-                    view.IsVisible = !busy;
+                    spinner.IsHidden = !busy;
+                    view.IsHidden = busy;
                 }, owner: spinner);
             }
             left.Add(area);
-            var counted = new Text { Color = Color.SecondaryLabel };
-            Bind.OneWay(vm, countProperty, count, c => counted.Value = $"{c} {App.Text("CommitDetail.Changes.Count")}", owner: counted);
+            var counted = new TextBlock { TextColor = SemanticColor.SecondaryLabel };
+            Bind.OneWay(vm, countProperty, count, c => counted.Text = $"{c} {App.Text("CommitDetail.Changes.Count")}", owner: counted);
             left.Add(counted);
             split.Add(left);
 
-            var right = new Column { AlignItems = Align.Stretch, Padding = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
+            var right = new Column { AlignItems = Align.Stretch, Padding = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
             right.MinWidth = 100;
             right.Add(DiffView.Create(vm, diffProperty, diff));
             split.Add(right);
@@ -111,11 +111,11 @@ namespace SourceGit.Views
             {
                 var folder = selection.SingleFolderPath;
                 var full = Native.OS.GetAbsPath(repo.FullPath, folder);
-                menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { Enabled = Directory.Exists(full) });
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { IsEnabled = Directory.Exists(full) });
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, folder, commit.SHA)));
                 menu.Add(SaveAsPatch(vm, changes));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(folder)));
                 menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)));
                 return menu;
@@ -123,13 +123,13 @@ namespace SourceGit.Views
             if (changes.Count > 1)
             {
                 menu.Add(SaveAsPatch(vm, changes));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 if (!repo.IsBare)
                 {
                     menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutThisRevision"), () => _ = vm.ResetMultipleToThisRevisionAsync(changes)));
                     menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutFirstParentRevision"), () => _ = vm.ResetMultipleToParentRevisionAsync(changes))
-                    { Enabled = commit.Parents.Count > 0 });
-                    menu.Add(MenuSeparator.Instance);
+                    { IsEnabled = commit.Parents.Count > 0 });
+                    menu.Add(new MenuSeparator());
                 }
                 menu.Add(new MenuItem(App.Text("CopyPath"), () => ChangeMenus.CopyPaths(repo, selection, false)));
                 menu.Add(new MenuItem(App.Text("CopyFullPath"), () => ChangeMenus.CopyPaths(repo, selection, true)));
@@ -140,29 +140,29 @@ namespace SourceGit.Views
             if (selection.HasFolder)
             {
                 menu.Add(SaveAsPatch(vm, [change]));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(change.Path)));
                 menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(path)));
                 return menu;
             }
             menu.Add(Open(vm, change));
             menu.Add(new MenuItem(App.Text("OpenInExternalMergeTool"), () => vm.OpenChangeInMergeTool(change)));
-            menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path)) { Enabled = File.Exists(path) });
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path)) { IsEnabled = File.Exists(path) });
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("FileHistory"), () => HistoryWindows.ShowFile(repo, change.Path, commit.SHA)));
-            menu.Add(new MenuItem(App.Text("Blame"), () => Blame.Show(new ViewModels.Blame(repo.FullPath, change.Path, commit))) { Enabled = change.Index != Models.ChangeState.Deleted });
+            menu.Add(new MenuItem(App.Text("Blame"), () => Blame.Show(new ViewModels.Blame(repo.FullPath, change.Path, commit))) { IsEnabled = change.Index != Models.ChangeState.Deleted });
             menu.Add(SaveAsPatch(vm, [change]));
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             if (!repo.IsBare)
             {
                 menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutThisRevision"), () => _ = vm.ResetToThisRevisionAsync(change)));
                 menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutFirstParentRevision"), () => _ = vm.ResetToParentRevisionAsync(change))
-                { Enabled = commit.Parents.Count > 0 });
-                menu.Add(MenuSeparator.Instance);
+                { IsEnabled = commit.Parents.Count > 0 });
+                menu.Add(new MenuSeparator());
                 if (repo.Remotes.Count > 0 && File.Exists(path) && repo.IsLFSEnabled())
                 {
                     menu.Add(new Submenu(App.Text("GitLFS"), [.. ChangeMenus.LfsLocks(repo, change.Path)]));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
             }
             var actions = repo.GetCustomActions(Models.CustomActionScope.File);
@@ -173,7 +173,7 @@ namespace SourceGit.Views
                 foreach (var (action, label) in actions)
                     custom.Add(new MenuItem(label.Name, () => _ = repo.ExecCustomActionAsync(action, target)));
                 menu.Add(new Submenu(App.Text("FileCM.CustomAction"), custom));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(change.Path)));
             menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(path)));
@@ -185,12 +185,12 @@ namespace SourceGit.Views
         private static MenuEntry Open(ViewModels.CommitDetail vm, Models.Change change)
         {
             if (change.Index == Models.ChangeState.Deleted)
-                return new MenuItem(App.Text("Open"), () => { }) { Enabled = false };
+                return new MenuItem(App.Text("Open"), () => { }) { IsEnabled = false };
             var open = new List<MenuEntry> { new MenuItem(App.Text("Open.SystemDefaultEditor"), () => _ = vm.OpenRevisionFileAsync(change.Path, null)) };
             var tools = Native.OS.ExternalTools;
             if (tools.Count > 0)
             {
-                open.Add(MenuSeparator.Instance);
+                open.Add(new MenuSeparator());
                 foreach (var tool in tools)
                     open.Add(new MenuItem(tool.Name, () => _ = vm.OpenRevisionFileAsync(change.Path, tool)));
             }
@@ -200,7 +200,7 @@ namespace SourceGit.Views
         public static MenuItem SaveAsPatch(ViewModels.CommitDetail vm, List<Models.Change> changes) =>
             new(App.Text("FileCM.SaveAsPatch"), async () =>
             {
-                if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is not { } file)
+                if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", null, null, App.MainWindow) is not { } file)
                     return;
                 try
                 {

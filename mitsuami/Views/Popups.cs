@@ -38,11 +38,15 @@ namespace SourceGit.Views
 
                 Close();
                 shown = page;
-                sheet = Shown = Sheet(window, page, page.Popup);
-                // Escape or the close button: what Cancel does.
-                sheet.Closed += () =>
+                var opened = sheet = Shown = Sheet(window, page, page.Popup);
+                // Escape or the close button: what Cancel does. Closed is
+                // also heard when this closes it (Close() lets go first).
+                opened.Closed += () =>
                 {
+                    if (sheet != opened)
+                        return;
                     sheet = Shown = null;
+                    shown = null;
                     page.CancelPopup();
                 };
             }
@@ -81,32 +85,33 @@ namespace SourceGit.Views
         private static Window Sheet(Window owner, ViewModels.LauncherPage page, ViewModels.Popup popup)
         {
             var form = Form(popup, out var title, out var ported);
-            // Upstream's popups are 560 points wide.
-            var sheet = new Window(owner, title, 560);
+            // Upstream's popups are 560 points wide, as tall as the form.
+            var sheet = new Window(title, new Size(560, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(owner);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
             column.Add(form(sheet));
 
             // Upstream's progress: git's last line while the popup runs.
             var progress = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            var progressText = new Text { Style = TextStyle.Caption };
+            var progressText = new TextBlock { TextStyle = TextStyle.Caption };
             progressText.Grow = 1;
-            progress.Add(new Spinner());
+            progress.Add(new Spinner { IsRunning = true });
             progress.Add(progressText);
-            Bind.OneWay(popup, nameof(popup.InProgress), () => popup.InProgress, v => progress.IsVisible = v, owner: sheet);
+            Bind.OneWay(popup, nameof(popup.InProgress), () => popup.InProgress, v => progress.IsHidden = !v, owner: sheet);
             Bind.OneWay(popup, nameof(popup.ProgressDescription), () => popup.ProgressDescription,
-                v => progressText.Value = v, owner: sheet);
+                v => progressText.Text = v ?? "", owner: sheet);
             column.Add(progress);
 
-            var errors = new Text { Style = TextStyle.Caption, IsVisible = false };
+            var errors = new TextBlock { TextStyle = TextStyle.Caption, IsHidden = true };
             column.Add(errors);
 
-            var buttons = new Row { Gap = Metrics.DialogButtonGap, Justify = Justify.End };
+            var buttons = new Row { Gap = Metrics.DialogButtonGap, JustifyContent = Justify.End };
             var cancel = new Button(ButtonText("Cancel")) { Role = ButtonRole.Cancel };
-            cancel.Click += page.CancelPopup;
+            cancel.Clicked += page.CancelPopup;
             var sure = new Button(ButtonText("Sure")) { Role = ButtonRole.Default, IsEnabled = ported };
-            sure.Click += async () =>
+            sure.Clicked += async () =>
             {
                 await page.ProcessPopupAsync();
                 // Still showing: it didn't validate, or git failed.
@@ -132,15 +137,15 @@ namespace SourceGit.Views
             return sheet;
         }
 
-        private static void ShowErrors(Text errors, ViewModels.Popup popup)
+        private static void ShowErrors(TextBlock errors, ViewModels.Popup popup)
         {
             // Those a field shows are under it.
             var shown = s_shown.TryGetValue(popup, out var properties) ? properties : [];
             var messages = popup.GetErrors(null)
                 .Where(e => !e.MemberNames.Any(shown.Contains))
                 .Select(e => e.ErrorMessage).Where(m => !string.IsNullOrEmpty(m)).ToArray();
-            errors.Value = string.Join("\n", messages);
-            errors.IsVisible = messages.Length > 0;
+            errors.Text = string.Join("\n", messages);
+            errors.IsHidden = messages.Length == 0;
         }
 
         /// <summary>Upstream's buttons are in capitals, its theme's style;
@@ -185,7 +190,7 @@ namespace SourceGit.Views
                 case ViewModels.EditRepositoryNode edit:
                     title = App.Text(edit.IsRepository ? "EditRepositoryNode.TitleForRepository" : "EditRepositoryNode.TitleForGroup");
                     return sheet => Fields(sheet,
-                        (App.Text("EditRepositoryNode.Target"), new Text(edit.Target)),
+                        (App.Text("EditRepositoryNode.Target"), new TextBlock(edit.Target)),
                         (App.Text("EditRepositoryNode.Name"), TextField(sheet, edit, nameof(edit.Name), () => edit.Name, v => edit.Name = v)),
                         (App.Text("EditRepositoryNode.Bookmark"), BookmarkField(edit, nameof(edit.Bookmark), () => edit.Bookmark, v => edit.Bookmark = v)));
                 case ViewModels.MoveRepositoryNode move:
@@ -202,7 +207,7 @@ namespace SourceGit.Views
                         return form;
                     title = popup.GetType().Name;
                     ported = false;
-                    return _ => new Text($"The {popup.GetType().Name} popup isn't ported to mitsuami yet.");
+                    return _ => new TextBlock($"The {popup.GetType().Name} popup isn't ported to mitsuami yet.");
             }
         }
 
@@ -210,10 +215,10 @@ namespace SourceGit.Views
         {
             var sshKey = Field(App.Text("SSHKey"),
                 FileField(sheet, vm, nameof(vm.SSHKey), () => vm.SSHKey, v => vm.SSHKey = v, App.Text("SSHKey.Placeholder")));
-            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, v => sshKey.IsVisible = v, owner: sshKey);
+            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, v => sshKey.IsHidden = !v, owner: sshKey);
 
-            var submodules = new Checkbox(App.Text("Clone.RecurseSubmodules"));
-            Bind.Checked(submodules, vm, nameof(vm.InitAndUpdateSubmodules), () => vm.InitAndUpdateSubmodules, v => vm.InitAndUpdateSubmodules = v);
+            var submodules = new CheckBox(App.Text("Clone.RecurseSubmodules"));
+            submodules.Bind(CheckBox.IsCheckedProperty, vm, () => vm.InitAndUpdateSubmodules, v => vm.InitAndUpdateSubmodules = v);
 
             var form = Fields(sheet,
                 (App.Text("Clone.RemoteURL"), TextField(sheet, vm, nameof(vm.Remote), () => vm.Remote, v => vm.Remote = v)));
@@ -229,20 +234,21 @@ namespace SourceGit.Views
 
         private static Node ScanForm(Window sheet, ViewModels.ScanRepositories vm)
         {
-            var dirs = new Select(App.Text("ScanRepositories.RootDir"))
+            var dirs = new Select
             {
+                Label = App.Text("ScanRepositories.RootDir"),
                 Options = vm.ScanDirs.Select(d => string.IsNullOrEmpty(d.desc) ? d.path : $"{d.path}  ({d.desc})").ToArray(),
             };
             Bind.OneWay(vm, nameof(vm.Selected), () => vm.ScanDirs.IndexOf(vm.Selected), i => dirs.SelectedIndex = Math.Max(i, 0), owner: dirs);
-            dirs.Changed += i => vm.Selected = vm.ScanDirs[i];
+            dirs.SelectionChanged += i => vm.Selected = vm.ScanDirs[i];
 
-            var useCustom = new Checkbox(App.Text("ScanRepositories.UseCustomDir"));
-            Bind.Checked(useCustom, vm, nameof(vm.UseCustomDir), () => vm.UseCustomDir, v => vm.UseCustomDir = v);
+            var useCustom = new CheckBox(App.Text("ScanRepositories.UseCustomDir"));
+            useCustom.Bind(CheckBox.IsCheckedProperty, vm, () => vm.UseCustomDir, v => vm.UseCustomDir = v);
 
             var custom = Field("", FolderField(sheet, vm, nameof(vm.CustomDir), () => vm.CustomDir, v => vm.CustomDir = v));
             Bind.OneWay(vm, nameof(vm.UseCustomDir), () => vm.UseCustomDir, v =>
             {
-                custom.IsVisible = v;
+                custom.IsHidden = !v;
                 dirs.IsEnabled = !v;
             }, owner: custom);
 
@@ -259,8 +265,8 @@ namespace SourceGit.Views
         {
             // Upstream's: the label, then the name, in a row of their own.
             var target = new Row { Gap = Metrics.FieldGap, AlignItems = Align.Center };
-            target.Add(new Text(App.Text("MoveRepositoryNode.Target")));
-            target.Add(new Text(vm.Target.Name));
+            target.Add(new TextBlock(App.Text("MoveRepositoryNode.Target")));
+            target.Add(new TextBlock(vm.Target.Name));
             var form = new Column { Gap = Metrics.FormGap, AlignItems = Align.Stretch };
             form.Add(target);
 
@@ -282,15 +288,14 @@ namespace SourceGit.Views
                 }
                 path.Add(row);
             }
-            var groups = new TreeView<ViewModels.RepositoryNode>(node => node.Id, node => children.GetValueOrDefault(node), GroupRow,
-                itemAnimations: false)
+            var groups = new TreeView<ViewModels.RepositoryNode>(GroupRow, node => children.GetValueOrDefault(node))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 30,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Roots = vm.Rows.Where(r => r.Depth == 0).ToList(),
-                SelectedItem = vm.Selected,
             };
-            groups.ExpandedItems = vm.Rows;
+            groups.Expand(vm.Rows);
+            groups.SelectedItem = vm.Selected;
             // As tall as its rows, up to 400 points; then it scrolls.
             groups.MinHeight = 28;
             groups.MaxHeight = 400;
@@ -307,16 +312,23 @@ namespace SourceGit.Views
             static Node GroupRow(ViewModels.RepositoryNode node)
             {
                 var row = new Row { AlignItems = Align.Center, Padding = Metrics.ListRow() };
-                row.Add(Slot(18, new Icon(Icons.Get("Folder")) { Size = 14 }));
-                row.Add(new Text(node.Name));
+                row.Add(Slot(18, Folder()));
+                row.Add(new TextBlock(node.Name));
                 return row;
+            }
+
+            static SymbolIcon Folder()
+            {
+                var icon = Icons.Symbol("Folder");
+                icon.IconSize = 14;
+                return icon;
             }
 
             static Node Slot(float width, Node content)
             {
-                var slot = new Row { AlignItems = Align.Center, Justify = Justify.Center };
+                var slot = new Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
                 slot.Width = width;
-            slot.Shrink = 0;
+                slot.Shrink = 0;
                 slot.Add(content);
                 return slot;
             }
@@ -327,11 +339,11 @@ namespace SourceGit.Views
         private static Node DeleteForm(Window sheet, ViewModels.DeleteRepositoryNode vm)
         {
             var node = vm.Node;
-            var form = Fields(sheet, (App.Text("DeleteRepositoryNode.Target"), new Text(node.Name)));
+            var form = Fields(sheet, (App.Text("DeleteRepositoryNode.Target"), new TextBlock(node.Name)));
             if (node.IsRepository)
-                form.Add(Field(App.Text("DeleteRepositoryNode.Path"), new Text(node.Id) { Color = Color.SecondaryLabel }));
+                form.Add(Field(App.Text("DeleteRepositoryNode.Path"), new TextBlock(node.Id) { TextColor = SemanticColor.SecondaryLabel }));
             var tip = App.Text(node.IsRepository ? "DeleteRepositoryNode.TipForRepository" : "DeleteRepositoryNode.TipForGroup");
-            form.Add(new Text(tip) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+            form.Add(new TextBlock(tip) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
             return form;
         }
 
@@ -363,14 +375,14 @@ namespace SourceGit.Views
             if (!s_validated.TryGetValue(control, out var validated))
                 return FieldRow(label, control);
             var (field, vm, property) = validated;
-            var withError = new FieldWithError(control, field);
+            var withError = new Mitsuamia.Extras.FieldWithError(control, field);
             // While the message shows, the label's side gets a line as
             // tall, so the row, centred, keeps the label beside the field.
             var side = new Column();
             side.Width = LabelWidth;
             side.Shrink = 0;
-            side.Add(new Text(label));
-            var line = new Text(" ") { Style = TextStyle.Caption, IsVisible = false };
+            side.Add(new TextBlock(label));
+            var line = new TextBlock(" ") { TextStyle = TextStyle.Caption, IsHidden = true };
             side.Add(line);
             var row = new Row { Gap = Metrics.FieldGap, AlignItems = Align.Center };
             row.Add(side);
@@ -380,8 +392,8 @@ namespace SourceGit.Views
             {
                 var first = vm.GetErrors(property).OfType<ValidationResult>().Select(e => e.ErrorMessage)
                     .FirstOrDefault(m => !string.IsNullOrEmpty(m));
-                withError.Error = first;
-                line.IsVisible = first != null;
+                withError.Error = first ?? "";
+                line.IsHidden = first == null;
             }
             EventHandler<DataErrorsChangedEventArgs> changed = (_, e) =>
             {
@@ -389,7 +401,7 @@ namespace SourceGit.Views
                     Show();
             };
             vm.ErrorsChanged += changed;
-            row.Forgotten += () => vm.ErrorsChanged -= changed;
+            row.Destroyed += () => vm.ErrorsChanged -= changed;
             Show();
             return row;
         }
@@ -397,7 +409,7 @@ namespace SourceGit.Views
         private static Row FieldRow(string label, Node control)
         {
             var row = new Row { Gap = Metrics.FieldGap, AlignItems = Align.Center };
-            var text = new Text(label);
+            var text = new TextBlock(label);
             text.Width = LabelWidth;
             // The control gives way, a commit's subject truncating, not
             // the labels' column.
@@ -412,7 +424,8 @@ namespace SourceGit.Views
             Action<string> set, string placeholder = "")
         {
             var input = new TextInput { Placeholder = placeholder, AccessibleName = property };
-            Bind.Value(input, vm, property, get, set);
+            // The property named, not the getter's text: it's a parameter here.
+            input.Bind(TextInput.TextProperty, vm, () => get() ?? "", set, property);
             if (vm is INotifyDataErrorInfo errors)
                 Validate(input, errors, property);
             return input;
@@ -422,7 +435,7 @@ namespace SourceGit.Views
         // control a form row gets (the field, or the row it's in with its
         // button); and the properties whose errors their fields show, by
         // view model.
-        private static readonly ConditionalWeakTable<Node, Tuple<TextField, INotifyDataErrorInfo, string>> s_validated = new();
+        private static readonly ConditionalWeakTable<Node, Tuple<TextInput, INotifyDataErrorInfo, string>> s_validated = new();
         private static readonly ConditionalWeakTable<object, HashSet<string>> s_shown = new();
 
         /// <summary>
@@ -432,7 +445,7 @@ namespace SourceGit.Views
         /// assistive technology reads), and the message under it in the
         /// error colour, as the platforms' apps show theirs.
         /// </summary>
-        private static void Validate(TextField input, INotifyDataErrorInfo vm, string property)
+        private static void Validate(TextInput input, INotifyDataErrorInfo vm, string property)
         {
             s_validated.AddOrUpdate(input, Tuple.Create(input, vm, property));
             s_shown.GetOrCreateValue(vm).Add(property);
@@ -464,13 +477,13 @@ namespace SourceGit.Views
             var input = TextField(sheet, vm, property, get, set, placeholder);
             input.Grow = 1;
             var browse = new Button("…");
-            browse.Click += async () =>
+            browse.Clicked += async () =>
             {
                 var current = get() ?? "";
                 var start = folders ? current : System.IO.Path.GetDirectoryName(current) ?? "";
                 var chosen = folders
-                    ? await Dialogs.OpenFolder(sheet, startFolder: start)
-                    : (await Dialogs.OpenFiles(sheet, startFolder: start)).FirstOrDefault();
+                    ? await Dialogs.OpenFolderAsync(startFolder: start, owner: sheet)
+                    : await Dialogs.OpenFileAsync(startFolder: start, owner: sheet);
                 if (chosen != null)
                     set(chosen);
             };
@@ -485,12 +498,13 @@ namespace SourceGit.Views
         private static Select GroupSelect(Window sheet, INotifyPropertyChanged vm, List<ViewModels.TargetGroup> groups,
             Func<int> get, Action<int> set)
         {
-            var select = new Select(App.Text("Clone.Group"))
+            var select = new Select
             {
+                Label = App.Text("Clone.Group"),
                 Options = groups.Select(g => string.IsNullOrEmpty(g.Description) ? g.Name : $"{g.Name}  ({g.Description})").ToArray(),
             };
             Bind.OneWay(vm, "SelectedGroupIndex", get, i => select.SelectedIndex = Math.Max(i, 0), owner: select);
-            select.Changed += set;
+            select.SelectionChanged += set;
             return select;
         }
     }

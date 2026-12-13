@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 using Mitsuamia;
 
@@ -22,31 +21,31 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.ViewLogs(repo);
             var title = Popups.ButtonText("ViewLogs");
-            var window = Shown = new Window(title, 800, 500);
+            var window = Shown = new Window(title, new Size(800, 500));
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
 
             // Upstream's list beside the output, 300 wide.
-            var split = new Split { Position = 300 };
+            var split = new SplitView { Value = 300 };
             split.Grow = 1;
             split.MinHeight = 0;
-            var durations = new Dictionary<ViewModels.CommandLog, Text>();
-            var list = new ListView<ViewModels.CommandLog>(KeyOf, log => Row(vm, log, durations), itemAnimations: false)
+            var durations = new Dictionary<ViewModels.CommandLog, TextBlock>();
+            var list = new ListView<ViewModels.CommandLog>(log => Row(vm, log, durations))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 28,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = vm.Logs,
             };
             list.Grow = 1;
             list.MinHeight = 0;
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             area.Add(list);
-            var empty = new Icon(Icons.Get("Empty")) { Size = 48, Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+            var empty = Symbol("Empty", 48, SemanticColor.SecondaryLabel, alignSelf: Align.Center);
             area.Add(empty);
             split.Add(area);
 
-            var output = new TextArea { ReadOnly = true, LineWrap = false, FollowsEnd = true, Style = TextStyle.Monospace, AccessibleName = title };
+            var output = new TextArea { IsReadOnly = true, WrapsLines = false, FollowsEnd = true, TextStyle = TextStyle.Monospace, AccessibleName = title };
             split.Add(output);
             column.Add(split);
 
@@ -59,26 +58,26 @@ namespace SourceGit.Views
                     list.SelectedItems = log != null ? [log] : [];
             }, owner: window);
             list.SelectionChanged += selected => vm.SelectedLog = selected.Count > 0 ? selected[0] : null;
-            list.ContextMenuOnOpen = () => list.SelectedItem is { } log ? Menu(vm, log) : [];
+            list.ContextMenuBuilder = () => list.SelectedItem is { } log ? Menu(vm, log) : [];
 
             void Remove()
             {
                 if (vm.SelectedLog is { } log)
                     vm.Logs.Remove(log);
             }
-            list.OnKey(Shortcut.Of(Key.Delete), Remove);
-            list.OnKey(Shortcut.Of(Key.Backspace), Remove);
+            list.OnKey(new Shortcut(Key.Delete), Remove);
+            list.OnKey(new Shortcut(Key.Backspace), Remove);
 
             var buttons = new Row { AlignItems = Align.Center };
             var clear = new Button(Popups.ButtonText("ViewLogs.Clear"));
-            clear.Click += vm.ClearAll;
+            clear.Clicked += vm.ClearAll;
             buttons.Add(clear);
             column.Add(buttons);
 
             void Count()
             {
-                list.IsVisible = vm.Logs.Count > 0;
-                empty.IsVisible = vm.Logs.Count == 0;
+                list.IsHidden = vm.Logs.Count == 0;
+                empty.IsHidden = vm.Logs.Count > 0;
                 clear.IsEnabled = vm.Logs.Count > 0;
             }
             Count();
@@ -91,7 +90,7 @@ namespace SourceGit.Views
                 foreach (var (log, duration) in durations)
                 {
                     if (!log.IsComplete)
-                        duration.Value = Duration(log);
+                        duration.Text = Duration(log);
                 }
             }), null, 100, 100);
             window.Closed += () =>
@@ -109,39 +108,32 @@ namespace SourceGit.Views
                 vm.SelectedLog = vm.Logs[0];
         }
 
-        // Logs have no name of their own: each gets one while it lives.
-        private static readonly ConditionalWeakTable<ViewModels.CommandLog, string> s_keys = new();
-        private static long s_next;
-
-        private static string KeyOf(ViewModels.CommandLog log) =>
-            s_keys.GetValue(log, _ => (++s_next).ToString());
-
         /// <summary>Upstream's row: a spinner while it runs, the command,
         /// when it started and how long it took.</summary>
-        private static Node Row(ViewModels.ViewLogs vm, ViewModels.CommandLog log, Dictionary<ViewModels.CommandLog, Text> durations)
+        private static Node Row(ViewModels.ViewLogs vm, ViewModels.CommandLog log, Dictionary<ViewModels.CommandLog, TextBlock> durations)
         {
             var row = new Mitsuamia.Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
-            var spinner = new Spinner();
+            var spinner = new Spinner { IsRunning = true };
             row.Add(spinner);
-            var name = new Text(log.Name) { MaxLines = 1 };
+            var name = new TextBlock(log.Name) { MaxLines = 1 };
             name.Grow = 1;
             name.Shrink = 1;
             name.MinWidth = 0;
             row.Add(name);
-            row.Add(new Text(log.StartTime.ToString("HH:mm:ss")) { Color = Color.SecondaryLabel });
+            row.Add(new TextBlock(log.StartTime.ToString("HH:mm:ss")) { TextColor = SemanticColor.SecondaryLabel });
             // Upstream's durations line up on the right, in a column of
             // their own.
-            var cell = new Mitsuamia.Row { Justify = Justify.End };
+            var cell = new Mitsuamia.Row { JustifyContent = Justify.End };
             cell.Width = 64;
             cell.Shrink = 0;
-            var duration = new Text(Duration(log)) { Color = Color.SecondaryLabel };
+            var duration = new TextBlock(Duration(log)) { TextColor = SemanticColor.SecondaryLabel };
             cell.Add(duration);
             row.Add(cell);
             durations[log] = duration;
             Bind.OneWay(log, nameof(log.IsComplete), () => log.IsComplete, done =>
             {
-                spinner.IsVisible = !done;
-                duration.Value = Duration(log);
+                spinner.IsHidden = done;
+                duration.Text = Duration(log);
             }, owner: row);
             return row;
         }
@@ -175,11 +167,25 @@ namespace SourceGit.Views
             {
                 _log?.Unsubscribe(this);
                 _log = log;
-                output.Value = log?.Content ?? "";
+                output.Text = log?.Content ?? "";
                 log?.Subscribe(this);
             }
 
-            public void OnReceiveCommandLog(string line) => output.Value = _log.Content;
+            public void OnReceiveCommandLog(string line) => output.Text = _log.Content;
+        }
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
         }
     }
 }

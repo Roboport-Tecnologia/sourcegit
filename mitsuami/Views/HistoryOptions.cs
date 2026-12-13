@@ -19,22 +19,22 @@ namespace SourceGit.Views
         {
             var search = new ToggleButton(App.Text("Repository.Search.ToolTip"))
             {
-                Icon = Icons.Get("Search", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Repository.Search.ToolTip"),
             };
-            search.Changed += on => vm.IsSearchingCommits = on;
+            search.SetIcon(Icons.Get("Search", 14));
+            search.Toggled += on => vm.IsSearchingCommits = on;
             Bind.OneWay(vm, nameof(vm.IsSearchingCommits), () => vm.IsSearchingCommits, on => search.IsChecked = on, owner: search);
             group.Add(search);
 
             var options = new MenuButton(App.Text("Histories.AdvancedOptions"))
             {
-                Icon = Icons.Get("Settings2", 13),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Histories.AdvancedOptions"),
             };
+            options.SetIcon(Icons.Get("Settings2", 13));
             // The checks follow the settings, however they change.
             void Refresh() => options.Menu = Menu(vm);
             Refresh();
@@ -42,7 +42,7 @@ namespace SourceGit.Views
             void Changed(object sender, System.ComponentModel.PropertyChangedEventArgs e) => Refresh();
             vm.PropertyChanged += Changed;
             prefs.PropertyChanged += Changed;
-            options.Forgotten += () =>
+            options.Destroyed += () =>
             {
                 vm.PropertyChanged -= Changed;
                 prefs.PropertyChanged -= Changed;
@@ -53,9 +53,9 @@ namespace SourceGit.Views
         private static IReadOnlyList<MenuEntry> Menu(ViewModels.Histories vm)
         {
             var prefs = ViewModels.Preferences.Instance;
-            MenuItem Heading(string key) => new(App.Text(key), () => { }) { Enabled = false };
-            MenuItem Radio(string key, bool on, Action choose) => new(App.Text(key), choose) { Checked = on, Radio = true };
-            MenuItem Check(string key, bool on, Action toggle) => new(App.Text(key), toggle) { Checked = on };
+            MenuItem Heading(string key) => new(App.Text(key), () => { }) { IsEnabled = false };
+            MenuItem Radio(string key, bool on, Action choose) => new(App.Text(key), choose) { IsChecked = on, IsRadio = true };
+            MenuItem Check(string key, bool on, Action toggle) => new(App.Text(key), toggle) { IsChecked = on };
             MenuItem Flag(string key, Models.HistoryShowFlags flag) => Check(key, vm.HasShowFlag(flag), () => vm.ToggleShowFlag(flag));
             MenuItem Highlight(string key, Models.CommitGraphHighlighting h) => Radio(key, vm.GraphHighlighting == h, () => vm.GraphHighlighting = h);
 
@@ -65,23 +65,23 @@ namespace SourceGit.Views
                 Heading("Repository.HistoriesLayout"),
                 Radio("Repository.HistoriesLayout.Horizontal", horizontal, () => prefs.UseTwoColumnsLayoutInHistories = true),
                 Radio("Repository.HistoriesLayout.Vertical", !horizontal, () => prefs.UseTwoColumnsLayoutInHistories = false),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Heading("Repository.ShowFlags"),
-                Flag("Repository.ShowLostCommits", Models.HistoryShowFlags.Reflog) with { Enabled = vm.CanToggleReflog },
+                Flag("Repository.ShowLostCommits", Models.HistoryShowFlags.Reflog) with { IsEnabled = vm.CanToggleReflog },
                 Flag("Repository.ShowFirstParentOnly", Models.HistoryShowFlags.FirstParentOnly),
                 Flag("Repository.ShowDecoratedCommitsOnly", Models.HistoryShowFlags.SimplifyByDecoration),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Heading("Repository.HistoriesOrder"),
                 Radio("Repository.HistoriesOrder.ByDate", !vm.EnableTopoOrder, () => vm.EnableTopoOrder = false),
                 Radio("Repository.HistoriesOrder.Topo", vm.EnableTopoOrder, () => vm.EnableTopoOrder = true),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Heading("Histories.HighlightsInGraph"),
                 Highlight("Histories.HighlightsInGraph.All", Models.CommitGraphHighlighting.All),
                 Highlight("Histories.HighlightsInGraph.CurrentBranchOnly", Models.CommitGraphHighlighting.CurrentBranchOnly),
                 Highlight("Histories.HighlightsInGraph.SelectedCommitsOnly", Models.CommitGraphHighlighting.SelectedCommitsOnly),
                 Highlight("Histories.HighlightsInGraph.SelectedCommitsOnlyFirstParent", Models.CommitGraphHighlighting.SelectedCommitsOnlyFirstParent),
                 Highlight("Histories.HighlightsInGraph.CurrentBranchAndSelectedCommits", Models.CommitGraphHighlighting.CurrentBranchAndSelectedCommits),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Heading("Histories.ShowColumns"),
                 Check("Histories.Header.Author", vm.IsAuthorColumnVisible, () => vm.IsAuthorColumnVisible = !vm.IsAuthorColumnVisible),
                 Check("Histories.Header.SHA", vm.IsSHAColumnVisible, () => vm.IsSHAColumnVisible = !vm.IsSHAColumnVisible),

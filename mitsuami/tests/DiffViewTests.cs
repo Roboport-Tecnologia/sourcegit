@@ -49,7 +49,7 @@ namespace SourceGit.Tests
             {
                 change(Repo);
                 _vm = new ViewModels.Repository(false, Repo.Path, Repo.Path + "/.git");
-                Window = new Window("test", 1000, 700);
+                Window = new Window("test", new Size(1000, 700));
                 var column = new Column { AlignItems = Align.Stretch };
                 column.Grow = 1;
                 column.Add(Views.DiffView.Create(_shown, nameof(_shown.Diff), () => _shown.Diff, _vm));
@@ -126,7 +126,7 @@ namespace SourceGit.Tests
             });
             await page.ShowLocal(TestRepo.File1, true);
             // The cursor starts on the first change: `added a`.
-            Host.Command(page.Code.View.EditorId, "normal! Vj");
+            Host.Command(page.Code.View.Editor, "normal! Vj");
             await Task.Delay(100);
             page.Act("stage");
             await Check.Until("the stage", () => page.Repo.Staged() != "");
@@ -236,6 +236,8 @@ namespace SourceGit.Tests
                 r.Write("other.txt", "other\n");
                 r.Write("image.bin", "\0\u0001binary\0");
             });
+            // The last test's editors go as their window does, on the turn after.
+            await Check.Until("earlier editors to go", () => Views.CodeView.Live.Count == 0);
             var live = Views.CodeView.Live.Count;
             await page.ShowLocal(TestRepo.File1, true);
             var editor = page.Code.View;

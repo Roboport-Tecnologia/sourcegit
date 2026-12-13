@@ -1,55 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 
 using Mitsuamia;
+
+using SourceGit.Interop;
 
 namespace SourceGit.Views
 {
     /// <summary>
-    /// The code view: an embedded bemtvi, from <c>codeview/</c>. Its features are
-    /// Lua plugins in <c>codeview/editor/</c>, this class only carries calls to them
-    /// as JSON. An editor that quits (<c>:q</c>) comes back with what it showed: the
+    /// The code view: an embedded bemtvi, bemtvi's <c>MIMI_BTV_editor</c> in the app's
+    /// libmitsuami (<c>codeview/</c>). Its features are Lua plugins in
+    /// <c>codeview/editor/</c>; this class only carries calls to them as JSON. An editor that quits (<c>:q</c>) comes back with what it showed: the
     /// pane it's in is the app's to close.
     /// </summary>
-    public sealed unsafe partial class CodeView
+    public sealed class CodeView
     {
-        private const string Lib = "mitsuami_ffi";
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Str
-        {
-            public byte* Ptr;
-            public nuint Len;
-        }
-
-        [LibraryImport(Lib, EntryPoint = "sourcegit_codeview_create")]
-        private static partial uint Create(Str config, Str file, delegate* unmanaged[Cdecl]<nint, Str, Str, void> onEvent, nint user);
-
-        [LibraryImport(Lib, EntryPoint = "sourcegit_codeview_call")]
-        [return: MarshalAs(UnmanagedType.U1)]
-        private static partial bool Call(uint id, Str module, Str function, Str json, delegate* unmanaged[Cdecl]<nint, byte, Str, void> done, nint user);
-
-        // MITSUAMI_FFI names the library while developing, as for mitsuamia:
-        // the same file, so the same library.
-        [ModuleInitializer]
-        internal static void Resolve()
-        {
-            NativeLibrary.SetDllImportResolver(typeof(CodeView).Assembly, (name, assembly, path) =>
-            {
-                if (name != Lib)
-                    return 0;
-                var file = Environment.GetEnvironmentVariable("MITSUAMI_FFI");
-                if (file != null && NativeLibrary.TryLoad(file, out var handle))
-                    return handle;
-                return NativeLibrary.TryLoad(name, assembly, path, out handle) ? handle : 0;
-            });
-        }
-
         /// <summary>Fills what its parent has left.</summary>
         public Node Node { get; }
 
@@ -59,8 +28,7 @@ namespace SourceGit.Views
         // every file. Until the next launch, which may have the network back.
         private static readonly HashSet<string> s_triedGrammars = [];
 
-        private ForeignNode _editor;
-        private GCHandle _self;
+        private Editor _editor;
         private (string Module, string Function, string Json)? _showing;
         private readonly string _file;
 
@@ -68,18 +36,13 @@ namespace SourceGit.Views
         public CodeView(string file = null)
         {
             _file = file;
-            var holder = new Column { AlignItems = Align.Stretch };
-            holder.Grow = 1;
-            holder.MinHeight = 0;
-            holder.MinWidth = 0;
+            var holder = new Column { AlignItems = Align.Stretch, Grow = 1, MinHeight = 0, MinWidth = 0 };
             Node = holder;
-            _self = GCHandle.Alloc(this);
             s_live.Add(this);
-            holder.Forgotten += () =>
+            holder.Destroyed += () =>
             {
                 s_live.Remove(this);
                 _editor = null;
-                _self.Free();
             };
             Start();
         }
@@ -143,8 +106,8 @@ namespace SourceGit.Views
         /// <summary>The editors running, for tests.</summary>
         internal static IReadOnlyList<CodeView> Live => s_live;
 
-        /// <summary>This editor's node, for tests.</summary>
-        internal uint EditorId => _editor?.Id ?? 0;
+        /// <summary>This editor, for tests.</summary>
+        internal Editor Editor => _editor;
 
         /// <summary>Upstream's blame, by the <c>sourcegit-blame</c> plugin.</summary>
         public void ShowBlame(string path, Models.BlameData blame)
@@ -269,14 +232,35 @@ namespace SourceGit.Views
             }.ToJsonString();
         }
 
+        /// <summary>The name plugins see as <c>btv.host.name()</c>.</summary>
+        private const string HostName = "sourcegit";
+
+        /// <summary>Calls <c>require(module)[function](json decoded)</c>, to its result as JSON.</summary>
+        private const string CallChunk = "local module, name, json = ...; " +
+            "return btv.json.encode(require(module)[name](btv.json.decode(json)) or btv.json.null)";
+
+        /// <summary>An editor on <c>codeview-editor/</c>, its whole config, in bemtvi's
+        /// views-only lockdown: it shows what its plugins put in views, or edits the one
+        /// file it's given (a commit message), and persists nothing. It shares nothing with
+        /// the user's bemtvi but its grammars (<c>:TSInstall</c>, which
+        /// <c>sourcegit-grammars</c> runs).</summary>
         private void Start()
         {
-            var config = Path.Combine(AppContext.BaseDirectory, "codeview-editor");
-            var id = WithStr(config, c => WithStr(_file ?? "", f => Create(c, f, &Heard, GCHandle.ToIntPtr(_self))));
-            _editor = new ForeignNode(id);
-            _editor.Grow = 1;
-            _editor.MinHeight = 0;
-            ((Column)Node).Add(_editor);
+            _editor = new Editor(new Editor.Options
+            {
+                Flags = MimiEditorCreateFlagsBTV.MIMI_EDITOR_CREATE_VIEWS_ONLY_BIT_BTV,
+                ConfigDir = Path.Combine(AppContext.BaseDirectory, "codeview-editor"),
+                File = _file,
+                HostName = HostName,
+                EnabledCommands = ["TSInstall"],
+            });
+            var editor = _editor;
+            // After the editor's own event, which is still being dispatched.
+            editor.MessageReceived += (name, json) => Application.Post(() => OnEvent(editor, name, json));
+            editor.Exited += () => Application.Post(() => OnEvent(editor, "exit", "null"));
+            editor.Node.Grow = 1;
+            editor.Node.MinHeight = 0;
+            ((Column)Node).Add(editor.Node);
             ApplySettings();
             Send();
         }
@@ -289,48 +273,37 @@ namespace SourceGit.Views
 
         internal void CallPlugin(string module, string function, string json)
         {
-            if (_editor == null)
+            if (_editor is not { HasExited: false } editor)
                 return;
-            var id = _editor.Id;
-            ForeignNode.Check(WithStr(module, m => WithStr(function, f => WithStr(json, j =>
-                Call(id, m, f, j, &Done, 0)))));
+            var args = new JsonArray((JsonNode)module, (JsonNode)function, (JsonNode)json).ToJsonString();
+            _ = Run(editor.ExecuteLuaAsync(CallChunk, args));
+
+            static async Task Run(Task<string> call)
+            {
+                try
+                {
+                    await call;
+                }
+                catch (OperationCanceledException)
+                {
+                    // The editor went first: its pane closed.
+                }
+                catch (Exception e)
+                {
+                    Native.OS.LogException(new InvalidOperationException($"Code view: {e.Message}", e));
+                }
+            }
         }
 
-        private static T WithStr<T>(string text, Func<Str, T> f)
+        private void OnEvent(Editor from, string name, string json)
         {
-            var bytes = Encoding.UTF8.GetBytes(text);
-            fixed (byte* p = bytes)
-                return f(new Str { Ptr = p, Len = (nuint)bytes.Length });
-        }
-
-        private static string Text(Str s) => Encoding.UTF8.GetString(s.Ptr, (int)s.Len);
-
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void Heard(nint user, Str name, Str json)
-        {
-            var view = (CodeView)GCHandle.FromIntPtr(user).Target;
-            var what = Text(name);
-            var payload = Text(json);
-            // After the editor's own call, which is still on the stack.
-            Application.Post(() => view.OnEvent(what, payload));
-        }
-
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void Done(nint user, byte ok, Str text)
-        {
-            if (ok == 0)
-                Native.OS.LogException(new InvalidOperationException($"Code view: {Text(text)}"));
-        }
-
-        private void OnEvent(string name, string json)
-        {
-            if (_editor == null)
+            if (_editor != from || _editor == null)
                 return;
             PluginEvent?.Invoke(name, json);
             switch (name)
             {
                 case "exit":
-                    _editor.Destroy();
+                    _editor.Node.Destroy();
                     _editor = null;
                     Start();
                     break;

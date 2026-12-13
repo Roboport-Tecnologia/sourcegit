@@ -24,15 +24,15 @@ namespace SourceGit.Views
         public Avatar(float size, bool menu = true)
         {
             _size = size;
-            var view = new Row { AlignItems = Align.Center, Justify = Justify.Center };
+            var view = new Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
             view.Width = size;
             view.Height = size;
-            _image = new Image { Inset = new Thickness(0) };
+            _image = new Image { Position = Position.Absolute, Inset = new Edges(0) };
             view.Add(_image);
             // Upstream's are 65% of the side, in white; the platform's
             // text styles are the sizes here.
-            _initials = new Text { Style = size >= 32 ? TextStyle.LargeTitle : TextStyle.Caption, Color = Color.Rgba(255, 255, 255), Weight = FontWeight.Bold };
-            _initials.IsVisible = false;
+            _initials = new TextBlock { TextStyle = size >= 32 ? TextStyle.LargeTitle : TextStyle.Caption, TextColor = Color.FromRgb(255, 255, 255), FontWeight = FontWeight.Bold };
+            _initials.IsHidden = true;
             view.Add(_initials);
             if (menu)
                 view.ContextMenu =
@@ -53,7 +53,7 @@ namespace SourceGit.Views
                     Show();
             }
             ViewModels.Preferences.Instance.PropertyChanged += Changed;
-            view.Forgotten += () =>
+            view.Destroyed += () =>
             {
                 Models.AvatarManager.Instance.Unsubscribe(this);
                 ViewModels.Preferences.Instance.PropertyChanged -= Changed;
@@ -89,20 +89,19 @@ namespace SourceGit.Views
             if (_user == null)
                 return;
             var email = _user.Email;
-            var files = await Dialogs.OpenFiles(null, App.Text("Avatar.Load"));
-            if (files.Length == 1)
-                Models.AvatarManager.Instance.SetFromLocal(email, files[0]);
+            if (await Dialogs.OpenFileAsync(App.Text("Avatar.Load")) is { } file)
+                Models.AvatarManager.Instance.SetFromLocal(email, file);
         }
 
         private void Show()
         {
-            _initials.IsVisible = false;
+            _initials.IsHidden = true;
             if (_user == null)
             {
-                _image.IsVisible = false;
+                _image.IsHidden = true;
                 return;
             }
-            _image.IsVisible = true;
+            _image.IsHidden = false;
 
             if (_bitmap is { Format: var format } bitmap && format == Avalonia.Platform.PixelFormats.Rgba8888)
             {
@@ -135,8 +134,8 @@ namespace SourceGit.Views
                     for (var x = 0; x < side; x++)
                         Put(pixels, (y * side + x) * 4, Mix(top, bottom, t));
                 }
-                _initials.Value = initials;
-                _initials.IsVisible = true;
+                _initials.Text = initials;
+                _initials.IsHidden = false;
             }
             RoundCorners(pixels, side, side, Corner * 2);
             _image.SetPixels(side, side, pixels, 2);
@@ -242,7 +241,7 @@ namespace SourceGit.Views
 
         private readonly float _size;
         private readonly Image _image;
-        private readonly Text _initials;
+        private readonly TextBlock _initials;
         private Models.User _user;
         private Avalonia.Media.Imaging.Bitmap _bitmap;
     }

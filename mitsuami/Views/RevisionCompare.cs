@@ -23,34 +23,34 @@ namespace SourceGit.Views
             column.Grow = 1;
             column.MinHeight = 0;
 
-            var header = new Row { AlignItems = Align.Stretch, Gap = Spacing.Sm, Padding = new Thickness(Spacing.None, Spacing.Xs) };
-            var start = Side(vm, nameof(vm.StartPoint), () => vm.StartPoint, Color.Error);
+            var header = new Row { AlignItems = Align.Stretch, Gap = Spacing.Sm, Padding = new Edges(Spacing.None, Spacing.Xs) };
+            var start = Side(vm, nameof(vm.StartPoint), () => vm.StartPoint, SemanticColor.Error);
             header.Add(start);
             var swap = new Button(App.Text("Diff.SwapCommits"))
             {
-                Icon = Icons.Get("Compare", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.SwapCommits"),
             };
+            swap.SetIcon(Icons.Get("Compare", 16));
             swap.AlignSelf = Align.Center;
-            swap.Click += vm.Swap;
+            swap.Clicked += vm.Swap;
             header.Add(swap);
-            header.Add(Side(vm, nameof(vm.EndPoint), () => vm.EndPoint, Color.Success));
+            header.Add(Side(vm, nameof(vm.EndPoint), () => vm.EndPoint, SemanticColor.Success));
             var patch = new Button(App.Text("Diff.SaveAsPatch"))
             {
-                Icon = Icons.Get("Save", 16),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Diff.SaveAsPatch"),
             };
-            patch.Click += async () =>
+            patch.SetIcon(Icons.Get("Save", 16));
+            patch.Clicked += async () =>
             {
-                if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is { } file)
+                if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", null, null, App.MainWindow) is { } file)
                     await vm.SaveChangesAsPatchAsync(null, file);
             };
             patch.AlignSelf = Align.Center;
-            Bind.OneWay(vm, nameof(vm.CanSaveAsPatch), () => vm.CanSaveAsPatch, can => patch.IsVisible = can, owner: patch);
+            Bind.OneWay(vm, nameof(vm.CanSaveAsPatch), () => vm.CanSaveAsPatch, can => patch.IsHidden = !can, owner: patch);
             header.Add(patch);
             column.Add(header);
 
@@ -72,11 +72,14 @@ namespace SourceGit.Views
         /// they're one height too.</summary>
         public static Node Card(Color color, Node content)
         {
-            var card = new Column { AlignItems = Align.Stretch, Justify = Justify.Center, Padding = new Thickness(Spacing.Xs, Spacing.Sm) };
+            var card = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Padding = new Edges(Spacing.Xs, Spacing.Sm) };
             card.Grow = 1;
             card.Basis = 0;
             card.MinWidth = 0;
-            card.Add(new Outline(color) { Inset = new Thickness(0) });
+            var outline = Outline(color);
+            outline.Position = Position.Absolute;
+            outline.Inset = new Edges(0);
+            card.Add(outline);
             content.MinWidth = 0;
             card.Add(content);
             return card;
@@ -97,8 +100,8 @@ namespace SourceGit.Views
 
         private static Node Worktree()
         {
-            var row = new Row { AlignItems = Align.Center, Justify = Justify.Center };
-            row.Add(new Text(App.Text("Worktree")) { Weight = FontWeight.Bold });
+            var row = new Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
+            row.Add(new TextBlock(App.Text("Worktree")) { FontWeight = FontWeight.Bold });
             return row;
         }
 
@@ -109,33 +112,31 @@ namespace SourceGit.Views
             var top = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
             var avatar = new Avatar(16, menu: false) { User = commit.Author };
             top.Add(avatar.View);
-            var author = new Text(commit.Author.Name) { MaxLines = 1 };
+            var author = new TextBlock(commit.Author.Name) { MaxLines = 1 };
             author.Shrink = 1;
             author.MinWidth = 0;
             top.Add(author);
             if (commit.IsCurrentHead)
-                top.Add(new Text("HEAD") { Style = TextStyle.Caption, Weight = FontWeight.Bold, Color = Color.Accent });
+                top.Add(new TextBlock("HEAD") { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold, TextColor = SemanticColor.Accent });
             var sha = new Row();
-            sha.Add(new Text(commit.SHA[..10]) { Style = TextStyle.Monospace, Color = Color.Rgba(255, 140, 0) });
+            sha.Add(new TextBlock(commit.SHA[..10]) { TextStyle = TextStyle.Monospace, TextColor = Color.FromRgb(255, 140, 0) });
             sha.Clicked += () => vm.NavigateTo(commit.SHA);
             sha.ToolTip = commit.SHA;
             top.Add(sha);
-            top.Add(new Text(Models.DateTimeFormat.Format(commit.CommitterTime)) { Color = Color.SecondaryLabel });
+            top.Add(new TextBlock(Models.DateTimeFormat.Format(commit.CommitterTime)) { TextColor = SemanticColor.SecondaryLabel });
             column.Add(top);
-            column.Add(new Text(commit.Subject) { MaxLines = 1 });
+            column.Add(new TextBlock(commit.Subject) { MaxLines = 1 });
             return column;
         }
 
         /// <summary>A card's fill and its side's outline, upstream's 4pt
         /// corners.</summary>
-        private sealed class Outline(Color color) : DrawnWidget("CompareSide", 0, 0)
+        private static DrawnView Outline(Color color) => new(new Size(0, 0), (canvas, size) =>
         {
-            protected override void Draw(Canvas canvas)
-            {
-                canvas.FillRect(0, 0, canvas.Width, canvas.Height, Color.ControlBackground, 4);
-                canvas.StrokeRect(0.5f, 0.5f, canvas.Width - 1, canvas.Height - 1, color, 1, 4);
-            }
-        }
+            canvas.FillRect(new Rect(0, 0, size.Width, size.Height), SemanticColor.ControlBackground, 4);
+            canvas.StrokeRect(new Rect(0.5f, 0.5f, size.Width - 1, size.Height - 1), color, 1, 4);
+        })
+        { DebugName = "CompareSide" };
 
         /// <summary>Upstream's menus: saving as a patch; for one change or
         /// folder the diff tool and revealing it; putting files back as
@@ -149,10 +150,10 @@ namespace SourceGit.Views
             {
                 new MenuItem(App.Text("FileCM.SaveAsPatch"), async () =>
                 {
-                    if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is { } file)
+                    if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", null, null, App.MainWindow) is { } file)
                         await vm.SaveChangesAsPatchAsync(changes, file);
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
             };
             if (selection.Count == 1)
             {
@@ -166,22 +167,22 @@ namespace SourceGit.Views
                 {
                     var path = folder ?? vm.GetAbsPath(changes[0].Path);
                     menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path))
-                    { Enabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
+                    { IsEnabled = folder != null ? Directory.Exists(path) : File.Exists(path) });
                 }
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             if (changes.Count == 1 && !selection.HasFolder)
             {
                 var change = changes[0];
-                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.LeftSideDesc), () => _ = vm.ResetToLeftAsync(change)) { Enabled = vm.CanResetToLeft });
-                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.RightSideDesc), () => _ = vm.ResetToRightAsync(change)) { Enabled = vm.CanResetToRight });
+                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.LeftSideDesc), () => _ = vm.ResetToLeftAsync(change)) { IsEnabled = vm.CanResetToLeft });
+                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.RightSideDesc), () => _ = vm.ResetToRightAsync(change)) { IsEnabled = vm.CanResetToRight });
             }
             else
             {
-                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.LeftSideDesc), () => _ = vm.ResetMultipleToLeftAsync(changes)) { Enabled = vm.CanResetToLeft });
-                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.RightSideDesc), () => _ = vm.ResetMultipleToRightAsync(changes)) { Enabled = vm.CanResetToRight });
+                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.LeftSideDesc), () => _ = vm.ResetMultipleToLeftAsync(changes)) { IsEnabled = vm.CanResetToLeft });
+                menu.Add(new MenuItem(App.Text("ChangeCM.ResetFileTo", vm.RightSideDesc), () => _ = vm.ResetMultipleToRightAsync(changes)) { IsEnabled = vm.CanResetToRight });
             }
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("CopyPath"), () => ChangeMenus.CopyPaths(vm.GetAbsPath, selection, false)));
             menu.Add(new MenuItem(App.Text("CopyFullPath"), () => ChangeMenus.CopyPaths(vm.GetAbsPath, selection, true)));
             return menu;

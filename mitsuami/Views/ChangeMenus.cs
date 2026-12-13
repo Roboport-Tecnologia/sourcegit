@@ -36,7 +36,7 @@ namespace SourceGit.Views
                 if (!selection.HasFolder || selection.IsSingleFolder)
                     menu.Add(Reveal(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path));
                 if (menu.Count > 0)
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
 
                 if (change.IsConflicted)
                 {
@@ -46,7 +46,7 @@ namespace SourceGit.Views
                         menu.Add(CommitMenu.NotPorted(App.Text("ChangeCM.Merge"), "The merge editor"));
                         menu.Add(new MenuItem(App.Text("ChangeCM.MergeExternal"), () => _ = vm.UseExternalMergeToolAsync(change)));
                     }
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
                 else
                 {
@@ -63,7 +63,7 @@ namespace SourceGit.Views
                             log.Complete();
                         }));
                     }
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
 
                     var extension = Path.GetExtension(change.Path);
                     var hasExtra = false;
@@ -101,7 +101,7 @@ namespace SourceGit.Views
                             lfs.Add(new MenuItem(App.Text("GitLFS.Track", filename), () => _ = repo.TrackLFSFileAsync(filename, true)));
                             if (!string.IsNullOrEmpty(extension))
                                 lfs.Add(new MenuItem(App.Text("GitLFS.TrackByExtension", extension), () => _ = repo.TrackLFSFileAsync($"*{extension}", false)));
-                            lfs.Add(MenuSeparator.Instance);
+                            lfs.Add(new MenuSeparator());
                         }
                         lfs.AddRange(LfsLocks(repo, change.Path));
                         menu.Add(new Submenu(App.Text("GitLFS"), lfs));
@@ -109,19 +109,19 @@ namespace SourceGit.Views
                     }
 
                     if (hasExtra)
-                        menu.Add(MenuSeparator.Instance);
+                        menu.Add(new MenuSeparator());
                 }
 
                 if (selection.IsSingleFolder)
                 {
                     menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, selection.SingleFolderPath)));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
                 else if (change.WorkTree is not (Models.ChangeState.Untracked or Models.ChangeState.Added))
                 {
                     menu.Add(new MenuItem(App.Text("FileHistory"), () => HistoryWindows.ShowFile(repo, change.Path)));
                     menu.Add(new MenuItem(App.Text("Blame") + " (HEAD-only)", () => _ = Blame.ShowAtHead(repo, change.Path)));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
 
                 SidebarMenus.CustomActions(menu, repo, Models.CustomActionScope.File, "FileCM.CustomAction", new Models.CustomActionTargetFile(change.Path, null));
@@ -154,7 +154,7 @@ namespace SourceGit.Views
             if (selection.IsSingleFolder)
             {
                 menu.Add(Reveal(Path.Combine(repo.FullPath, selection.SingleFolderPath)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("FileCM.StageMulti", changes.Count), () => _ = vm.StageChangesAsync(changes, next())));
             menu.Add(new MenuItem(App.Text("FileCM.DiscardMulti", changes.Count), () => vm.Discard(changes, next())));
@@ -162,14 +162,14 @@ namespace SourceGit.Views
             menu.Add(SaveAsPatch(vm, changes, true));
             if (selection.IsSingleFolder)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new Submenu(App.Text("WorkingCopy.AddToGitIgnore"),
                 [
                     Ignore(repo, App.Text("WorkingCopy.AddToGitIgnore.InFolder"), $"{selection.SingleFolderPath}/"),
                 ]));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, selection.SingleFolderPath)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.AddRange(CopyFolder(repo, selection.SingleFolderPath));
             }
             return menu;
@@ -197,34 +197,34 @@ namespace SourceGit.Views
                 if (!selection.HasFolder || selection.IsSingleFolder)
                     menu.Add(Reveal(selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path));
                 if (menu.Count > 0)
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
 
                 menu.Add(new MenuItem(App.Text("FileCM.Unstage"), () => _ = vm.UnstageChangesAsync(changes, next())));
                 menu.Add(CommitMenu.Popup(repo, App.Text("FileCM.Stash"), () => new ViewModels.StashChanges(repo, changes), enabled: !vm.UseAmend));
                 menu.Add(SaveAsPatch(vm, changes, false));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
 
                 if (!selection.HasFolder && File.Exists(path) && repo.IsLFSEnabled())
                 {
                     menu.Add(new Submenu(App.Text("GitLFS"), [.. LfsLocks(repo, change.Path)]));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
                 if (ai != null)
                 {
                     menu.Add(ai);
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
 
                 if (selection.IsSingleFolder)
                 {
                     menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, selection.SingleFolderPath)));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
                 else if (change.Index is not (Models.ChangeState.Added or Models.ChangeState.Renamed))
                 {
                     menu.Add(new MenuItem(App.Text("FileHistory"), () => HistoryWindows.ShowFile(repo, change.Path)));
                     menu.Add(new MenuItem(App.Text("Blame") + " (HEAD-only)", () => _ = Blame.ShowAtHead(repo, change.Path)));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
 
                 SidebarMenus.CustomActions(menu, repo, Models.CustomActionScope.File, "FileCM.CustomAction", new Models.CustomActionTargetFile(change.Path, null));
@@ -237,21 +237,21 @@ namespace SourceGit.Views
             if (selection.IsSingleFolder)
             {
                 menu.Add(Reveal(Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("FileCM.UnstageMulti", changes.Count), () => _ = vm.UnstageChangesAsync(changes, next())));
             menu.Add(CommitMenu.Popup(repo, App.Text("FileCM.StashMulti", changes.Count), () => new ViewModels.StashChanges(repo, changes), enabled: !vm.UseAmend));
             menu.Add(SaveAsPatch(vm, changes, false));
             if (ai != null)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(ai);
             }
             if (selection.IsSingleFolder)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, selection.SingleFolderPath)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.AddRange(CopyFolder(repo, selection.SingleFolderPath));
             }
             return menu;
@@ -316,12 +316,12 @@ namespace SourceGit.Views
         private static MenuEntry Open(string path)
         {
             if (!File.Exists(path))
-                return new MenuItem(App.Text("Open"), () => { }) { Enabled = false };
+                return new MenuItem(App.Text("Open"), () => { }) { IsEnabled = false };
             var open = new List<MenuEntry> { new MenuItem(App.Text("Open.SystemDefaultEditor"), () => Native.OS.OpenWithDefaultEditor(path)) };
             var tools = Native.OS.ExternalTools;
             if (tools.Count > 0)
             {
-                open.Add(MenuSeparator.Instance);
+                open.Add(new MenuSeparator());
                 foreach (var tool in tools)
                     open.Add(new MenuItem(tool.Name, () => tool.Launch(path.Quoted())));
             }
@@ -329,7 +329,7 @@ namespace SourceGit.Views
         }
 
         private static MenuItem Reveal(string path) =>
-            new(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path)) { Enabled = Path.Exists(path) };
+            new(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(path)) { IsEnabled = Path.Exists(path) };
 
         private static MenuItem Ignore(ViewModels.Repository repo, string title, string pattern) =>
             CommitMenu.Popup(repo, title, () => new ViewModels.AddToIgnore(repo, pattern));
@@ -337,7 +337,7 @@ namespace SourceGit.Views
         private static MenuItem SaveAsPatch(ViewModels.WorkingCopy vm, List<Models.Change> changes, bool unstaged) =>
             new(App.Text("FileCM.SaveAsPatch"), async () =>
             {
-                if (await Dialogs.SaveFile(App.MainWindow, App.Text("FileCM.SaveAsPatch"), "changes.patch") is not { } file)
+                if (await Dialogs.SaveFileAsync(App.Text("FileCM.SaveAsPatch"), "changes.patch", owner: App.MainWindow) is not { } file)
                     return;
                 try
                 {
@@ -356,7 +356,7 @@ namespace SourceGit.Views
             MenuEntry Each(string title, Func<string, System.Threading.Tasks.Task> act)
             {
                 if (repo.Remotes.Count == 0)
-                    return new MenuItem(title, () => { }) { Enabled = false };
+                    return new MenuItem(title, () => { }) { IsEnabled = false };
                 if (repo.Remotes.Count == 1)
                     return new MenuItem(title, () => _ = act(repo.Remotes[0].Name));
                 var remotes = new List<MenuEntry>();

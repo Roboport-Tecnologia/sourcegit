@@ -33,56 +33,51 @@ namespace SourceGit.Views
         {
             Newest = this;
             _vm = vm;
-            _list = new TreeView<ViewModels.RevisionFileTreeNode>(n => n.Backend.Path, n => n.IsFolder ? n.Children : null, Row,
-                itemAnimations: false)
+            _list = new TreeView<ViewModels.RevisionFileTreeNode>(Row, n => n.IsFolder ? n.Children : null)
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 24,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
             };
-            // The user opened or closed folders with the platform's
-            // disclosure or keys: each opened loads what's in it.
-            _list.ExpandedChanged += open =>
+            // The user opened or closed a folder with the platform's
+            // disclosure or keys: one opened loads what's in it.
+            _list.ExpandedChanged += (node, open) =>
             {
-                var now = open.ToHashSet();
-                foreach (var node in Folders(_search.Count > 0 ? _search : _tree))
-                {
-                    if (node.IsExpanded != now.Contains(node))
-                        _ = Toggle(node);
-                }
+                if (node.IsExpanded != open)
+                    _ = Toggle(node);
             };
             _list.SelectionChanged += selected =>
                 _ = _vm.ViewRevisionFileAsync(selected is [{ IsFolder: false } node] ? node.Backend : null);
-            _list.Activated += node =>
+            _list.ItemActivated += node =>
             {
                 if (node.IsFolder)
                     _ = Toggle(node);
             };
             // Upstream's tree keys: → opens a folder, ← closes it, where the
             // platform's tree leaves them (GTK's take Shift).
-            _list.OnKey(Shortcut.Of(Key.Right), () =>
+            _list.OnKey(new Shortcut(Key.Right), () =>
             {
                 if (_list.SelectedItem is { IsFolder: true, IsExpanded: false } node)
                     _ = Toggle(node);
             });
-            _list.OnKey(Shortcut.Of(Key.Left), () =>
+            _list.OnKey(new Shortcut(Key.Left), () =>
             {
                 if (_list.SelectedItem is { IsFolder: true, IsExpanded: true } node)
                     _ = Toggle(node);
             });
-            _list.ContextMenuOnOpen = () => _list.SelectedItem is { } node ? Menu(node.Backend) : [];
+            _list.ContextMenuBuilder = () => _list.SelectedItem is { } node ? Menu(node.Backend) : [];
         }
 
         public static Node Create(ViewModels.CommitDetail vm)
         {
             var files = new RevisionFiles(vm);
             var layout = ViewModels.Preferences.Instance.Layout;
-            var split = new Split { Position = layout.CommitDetailFilesLeftWidth.IsAbsolute ? layout.CommitDetailFilesLeftWidth.Value : 256 };
+            var split = new SplitView { Value = layout.CommitDetailFilesLeftWidth.IsAbsolute ? layout.CommitDetailFilesLeftWidth.Value : 256 };
             split.Grow = 1;
             split.MinHeight = 0;
-            split.Changed += width => layout.CommitDetailFilesLeftWidth = new(width);
+            split.NumberChanged += width => layout.CommitDetailFilesLeftWidth = new(width);
 
             // Room on both sides of the divider, so neither pane runs into it.
-            var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Thickness(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.Xs) };
+            var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Edges(Spacing.Xs, Spacing.Sm, Spacing.Xs, Spacing.Xs) };
             left.MinWidth = 200;
             left.Add(files.SearchField());
             files._list.Grow = 1;
@@ -118,10 +113,10 @@ namespace SourceGit.Views
         /// typed, the platform's way; Return or a pick shows the file.</summary>
         private Node SearchField()
         {
-            var field = new SearchInput { Placeholder = App.Text("CommitDetail.Files.Search"), SearchOnReturn = true };
-            Bind.OneWay(_vm, nameof(_vm.RevisionFileSearchFilter), () => _vm.RevisionFileSearchFilter, v => field.Value = v ?? "", owner: field);
-            field.Changed += text => _vm.RevisionFileSearchFilter = text;
-            field.Search += text =>
+            var field = new SearchInput { Placeholder = App.Text("CommitDetail.Files.Search"), SearchesOnReturn = true };
+            Bind.OneWay(_vm, nameof(_vm.RevisionFileSearchFilter), () => _vm.RevisionFileSearchFilter, v => field.Text = v ?? "", owner: field);
+            field.TextChanged += text => _vm.RevisionFileSearchFilter = text;
+            field.Searched += text =>
             {
                 _vm.RevisionFileSearchFilter = text;
                 _vm.CancelRevisionFileSuggestions();
@@ -231,7 +226,7 @@ namespace SourceGit.Views
         private void ShowRows(List<ViewModels.RevisionFileTreeNode> nodes)
         {
             _list.Roots = nodes;
-            _list.ExpandedItems = Folders(nodes).Where(n => n.IsExpanded).ToList();
+            _list.Expand(Folders(nodes).Where(n => n.IsExpanded));
         }
 
         /// <summary>Every folder in the tree, loaded so far.</summary>
@@ -261,8 +256,10 @@ namespace SourceGit.Views
                 foreach (var obj in objects)
                     node.Children.Add(new ViewModels.RevisionFileTreeNode { Backend = obj });
                 Sort(node.Children);
+                // The tree read it empty as it opened: it reads it again.
+                _list.Refresh(node);
             }
-            ShowRows(_search.Count > 0 ? _search : _tree);
+            _list.Expand(Folders(_search.Count > 0 ? _search : _tree).Where(n => n.IsExpanded));
         }
 
         /// <summary>Upstream's row, after the platform's disclosure and
@@ -278,13 +275,13 @@ namespace SourceGit.Views
                     row.Add(FileIcons.File(node.Backend.Path));
                     break;
                 case Models.ObjectType.Commit:
-                    row.Add(new Icon(Icons.Get("Submodule")) { Size = 14 });
+                    row.Add(HistoryIcons.Of(Icons.Get("Submodule"), 14));
                     break;
                 default:
                     row.Add(FileIcons.Folder());
                     break;
             }
-            var name = new Text(node.Name) { MaxLines = 1 };
+            var name = new TextBlock(node.Name) { MaxLines = 1 };
             name.Shrink = 1;
             name.MinWidth = 0;
             row.Add(name);
@@ -301,9 +298,9 @@ namespace SourceGit.Views
             {
                 return
                 [
-                    new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { Enabled = Directory.Exists(full) },
+                    new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { IsEnabled = Directory.Exists(full) },
                     new MenuItem(App.Text("DirHistories"), () => HistoryWindows.ShowFolder(repo, obj.Path, commit.SHA)),
-                    MenuSeparator.Instance,
+                    new MenuSeparator(),
                     new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(obj.Path)),
                     new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)),
                 ];
@@ -316,7 +313,7 @@ namespace SourceGit.Views
                 var open = new List<MenuEntry> { new MenuItem(App.Text("Open.SystemDefaultEditor"), () => _ = _vm.OpenRevisionFileAsync(obj.Path, null)) };
                 if (Native.OS.ExternalTools.Count > 0)
                 {
-                    open.Add(MenuSeparator.Instance);
+                    open.Add(new MenuSeparator());
                     foreach (var tool in Native.OS.ExternalTools)
                         open.Add(new MenuItem(tool.Name, () => _ = _vm.OpenRevisionFileAsync(obj.Path, tool)));
                 }
@@ -324,26 +321,26 @@ namespace SourceGit.Views
             }
             else
             {
-                menu.Add(new MenuItem(App.Text("Open"), () => { }) { Enabled = false });
+                menu.Add(new MenuItem(App.Text("Open"), () => { }) { IsEnabled = false });
             }
             menu.Add(new MenuItem(App.Text("SaveAs"), async () =>
             {
-                if (await Dialogs.OpenFolder(App.MainWindow) is { } folder)
+                if (await Dialogs.OpenFolderAsync(owner: App.MainWindow) is { } folder)
                     await _vm.SaveRevisionFileAsync(obj, Path.Combine(folder, Path.GetFileName(obj.Path)));
-            }) { Enabled = blob });
-            menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { Enabled = File.Exists(full) || Directory.Exists(full) });
-            menu.Add(MenuSeparator.Instance);
+            }) { IsEnabled = blob });
+            menu.Add(new MenuItem(App.Text("RevealFile"), () => Native.OS.OpenInFileManager(full)) { IsEnabled = File.Exists(full) || Directory.Exists(full) });
+            menu.Add(new MenuSeparator());
             menu.Add(new MenuItem(App.Text("FileHistory"), () => HistoryWindows.ShowFile(repo, obj.Path, commit.SHA)));
-            menu.Add(new MenuItem(App.Text("Blame"), () => Blame.Show(new ViewModels.Blame(repo.FullPath, obj.Path, commit))) { Enabled = blob });
-            menu.Add(MenuSeparator.Instance);
+            menu.Add(new MenuItem(App.Text("Blame"), () => Blame.Show(new ViewModels.Blame(repo.FullPath, obj.Path, commit))) { IsEnabled = blob });
+            menu.Add(new MenuSeparator());
             if (!repo.IsBare)
             {
                 menu.Add(new MenuItem(App.Text("ChangeCM.CheckoutThisRevision"), () => _ = _vm.ResetToThisRevisionAsync(obj.Path)));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 if (repo.Remotes.Count > 0 && File.Exists(full) && repo.IsLFSEnabled())
                 {
                     menu.Add(new Submenu(App.Text("GitLFS"), [.. ChangeMenus.LfsLocks(repo, obj.Path)]));
-                    menu.Add(MenuSeparator.Instance);
+                    menu.Add(new MenuSeparator());
                 }
             }
             var actions = repo.GetCustomActions(Models.CustomActionScope.File);
@@ -352,7 +349,7 @@ namespace SourceGit.Views
                 var target = new Models.CustomActionTargetFile(obj.Path, commit);
                 menu.Add(new Submenu(App.Text("FileCM.CustomAction"),
                     actions.Select(a => (MenuEntry)new MenuItem(a.Item2.Name, () => _ = repo.ExecCustomActionAsync(a.Item1, target))).ToList()));
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
             }
             menu.Add(new MenuItem(App.Text("CopyPath"), () => Clipboard.SetText(obj.Path)));
             menu.Add(new MenuItem(App.Text("CopyFullPath"), () => Clipboard.SetText(full)));
@@ -363,22 +360,22 @@ namespace SourceGit.Views
         /// button over what it is.</summary>
         private static Node Content(ViewModels.CommitDetail vm)
         {
-            var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
+            var column = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs, Padding = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Sm) };
             column.MinWidth = 100;
-            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Thickness(Spacing.None, Spacing.Xs) };
-            var path = new Text { Style = TextStyle.Caption, MaxLines = 1 };
+            var header = new Row { AlignItems = Align.Center, Gap = Spacing.Xs, Padding = new Edges(Spacing.None, Spacing.Xs) };
+            var path = new TextBlock { TextStyle = TextStyle.Caption, MaxLines = 1 };
             path.Grow = 1;
             path.Shrink = 1;
             path.MinWidth = 0;
             header.Add(path);
             var open = new Button(App.Text("Open"))
             {
-                Icon = Icons.Get("OpenWith", 12),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("Open"),
             };
-            open.Click += () =>
+            open.SetIcon(Icons.Get("OpenWith", 12));
+            open.Clicked += () =>
             {
                 if (vm.CanOpenRevisionFileWithDefaultEditor)
                     _ = vm.OpenRevisionFileAsync(vm.ViewRevisionFilePath, null);
@@ -387,17 +384,17 @@ namespace SourceGit.Views
             column.Add(header);
             Bind.OneWay(vm, nameof(vm.ViewRevisionFilePath), () => vm.ViewRevisionFilePath, p =>
             {
-                path.Value = p ?? "";
-                header.IsVisible = !string.IsNullOrEmpty(p);
+                path.Text = p ?? "";
+                header.IsHidden = string.IsNullOrEmpty(p);
             }, owner: header);
-            Bind.OneWay(vm, nameof(vm.CanOpenRevisionFileWithDefaultEditor), () => vm.CanOpenRevisionFileWithDefaultEditor, can => open.IsVisible = can, owner: open);
-            header.OnKey(Shortcut.Of('o').WithPrimary(), () =>
+            Bind.OneWay(vm, nameof(vm.CanOpenRevisionFileWithDefaultEditor), () => vm.CanOpenRevisionFileWithDefaultEditor, can => open.IsHidden = !can, owner: open);
+            header.OnKey(new Shortcut('o', ShortcutModifierFlags.Primary), () =>
             {
                 if (vm.CanOpenRevisionFileWithDefaultEditor)
                     _ = vm.OpenRevisionFileAsync(vm.ViewRevisionFilePath, null);
             });
 
-            var body = new Column { AlignItems = Align.Center, Justify = Justify.Center, Gap = Spacing.Md };
+            var body = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center, Gap = Spacing.Md };
             body.Grow = 1;
             body.MinHeight = 0;
             column.Add(body);
@@ -413,12 +410,12 @@ namespace SourceGit.Views
                 shown = null;
                 if (content is Models.RevisionTextFile text)
                 {
-                    body.IsVisible = false;
+                    body.IsHidden = true;
                     pane.Code().ShowFile(text.FileName, text.Content ?? "");
                     return;
                 }
                 pane.HideCode();
-                body.IsVisible = true;
+                body.IsHidden = false;
                 shown = Shown(content, vm.ViewRevisionFilePath);
                 body.Add(shown);
             }, owner: body);
@@ -429,7 +426,7 @@ namespace SourceGit.Views
         /// shows; <paramref name="path"/>, if given, for its type's icon.</summary>
         internal static Node Shown(object content, string path = null)
         {
-            var column = new Column { AlignItems = Align.Center, Justify = Justify.Center, Gap = Spacing.Sm };
+            var column = new Column { AlignItems = Align.Center, JustifyContent = Justify.Center, Gap = Spacing.Sm };
             column.Grow = 1;
             column.MinHeight = 0;
             column.AlignSelf = Align.Stretch;
@@ -438,41 +435,41 @@ namespace SourceGit.Views
                 case Models.RevisionImageFile { Image: { } bitmap } image:
                     column.Add(Picture(bitmap));
                     var info = new Row { Gap = Spacing.Sm, AlignItems = Align.Center };
-                    info.Add(new Text(image.ImageType) { Style = TextStyle.Caption, Weight = FontWeight.Bold });
-                    info.Add(new Text(image.ImageSize) { Style = TextStyle.Caption });
-                    info.Add(new Text(Size(image.FileSize)) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                    info.Add(new TextBlock(image.ImageType) { TextStyle = TextStyle.Caption, FontWeight = FontWeight.Bold });
+                    info.Add(new TextBlock(image.ImageSize) { TextStyle = TextStyle.Caption });
+                    info.Add(new TextBlock(Size(image.FileSize)) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                     column.Add(info);
                     break;
                 case Models.RevisionBinaryFile binary:
-                    column.Add(new Icon(Icons.Get("Binary")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("File.Binary")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                    column.Add(new Text(Size(binary.Size)) { Color = Color.SecondaryLabel });
+                    column.Add(HistoryIcons.Of(Icons.Get("Binary"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("File.Binary")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(new TextBlock(Size(binary.Size)) { TextColor = SemanticColor.SecondaryLabel });
                     break;
                 case Models.RevisionLFSObject lfs:
-                    column.Add(new Icon(Icons.Get("LFS")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("CommitDetail.Files.LFS")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
-                    column.Add(new Text(lfs.Object.Oid) { Selectable = true, Color = Color.SecondaryLabel });
-                    column.Add(new Text(Size(lfs.Object.Size)) { Color = Color.SecondaryLabel });
+                    column.Add(HistoryIcons.Of(Icons.Get("LFS"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("CommitDetail.Files.LFS")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(new TextBlock(lfs.Object.Oid) { IsSelectable = true, TextColor = SemanticColor.SecondaryLabel });
+                    column.Add(new TextBlock(Size(lfs.Object.Size)) { TextColor = SemanticColor.SecondaryLabel });
                     break;
                 case Models.RevisionSubmodule submodule:
-                    column.Add(new Icon(Icons.Get("Submodule")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("CommitDetail.Files.Submodule")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(HistoryIcons.Of(Icons.Get("Submodule"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("CommitDetail.Files.Submodule")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     if (submodule.Commit is { } commit)
                     {
-                        column.Add(new Text($"{commit.SHA[..10]}  {commit.Subject}") { Selectable = true, MaxLines = 2 });
-                        column.Add(new Text($"{commit.Author.Name} • {Models.DateTimeFormat.Format(commit.CommitterTime)}") { Color = Color.SecondaryLabel });
+                        column.Add(new TextBlock($"{commit.SHA[..10]}  {commit.Subject}") { IsSelectable = true, MaxLines = 2 });
+                        column.Add(new TextBlock($"{commit.Author.Name} • {Models.DateTimeFormat.Format(commit.CommitterTime)}") { TextColor = SemanticColor.SecondaryLabel });
                     }
                     break;
                 case ViewModels.RevisionLFSImage:
                     if (string.IsNullOrEmpty(path))
-                        column.Add(new Icon(Icons.Get("File")) { Size = 64, Color = Color.SecondaryLabel });
+                        column.Add(HistoryIcons.Of(Icons.Get("File"), 64, SemanticColor.SecondaryLabel));
                     else
-                        column.Add(new FileIcon(path, FileLookup.FileName) { Size = 64 });
-                    column.Add(new Text("Viewing an image stored in LFS isn't ported to mitsuami yet.") { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
+                        column.Add(new FileIcon(path) { FileLookup = FileLookup.FileName, IconSize = 64 });
+                    column.Add(new TextBlock("Viewing an image stored in LFS isn't ported to mitsuami yet.") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
                     break;
                 default:
-                    column.Add(new Icon(Icons.Get("Folder.Open")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("CommitDetail.Files.Tips")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(HistoryIcons.Of(Icons.Get("Folder.Open"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("CommitDetail.Files.Tips")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     break;
             }
             return column;

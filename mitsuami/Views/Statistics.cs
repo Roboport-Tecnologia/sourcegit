@@ -25,7 +25,7 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.Statistics(repo.FullPath);
             var title = App.Text("Statistics");
-            var window = Shown = new Window(title, 1080, 720);
+            var window = Shown = new Window(title, new Size(1080, 720));
             window.Closed += () =>
             {
                 if (Shown == window)
@@ -34,23 +34,25 @@ namespace SourceGit.Views
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
-            var header = new Row { AlignItems = Align.Center, Justify = Justify.End };
+            var header = new Row { AlignItems = Align.Center, JustifyContent = Justify.End };
             header.Add(BranchSelect(vm));
             column.Add(header);
 
             // Upstream's switcher: the reports as tabs.
-            var tabs = new Tabs();
+            var tabs = new TabView();
             tabs.Grow = 1;
             tabs.MinHeight = 0;
             var pages = new List<Column>();
-            foreach (var key in new[] { "Statistics.Overview", "Statistics.ThisMonth", "Statistics.ThisWeek" })
+            string[] titles = ["Statistics.Overview", "Statistics.ThisMonth", "Statistics.ThisWeek"];
+            foreach (var key in titles)
             {
-                var page = new Column { AlignItems = Align.Stretch, Justify = Justify.Center, Padding = Spacing.Md };
+                var page = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Padding = Spacing.Md };
                 page.Grow = 1;
                 pages.Add(page);
-                tabs.Add(Popups.ButtonText(key), page);
+                tabs.Add(page);
             }
-            tabs.Changed += index => vm.ViewMode = (Models.StatisticsMode)index;
+            tabs.TabTitles = titles.Select(Popups.ButtonText).ToArray();
+            tabs.SelectionChanged += index => vm.ViewMode = (Models.StatisticsMode)index;
             column.Add(tabs);
 
             // The report shown, on its tab; a spinner while it's counted.
@@ -71,14 +73,14 @@ namespace SourceGit.Views
         /// of them (upstream's first entry), as a drop-down.</summary>
         private static Select BranchSelect(ViewModels.Statistics vm)
         {
-            var select = new Select(App.Text("Statistics")) { MinWidth = 0 };
+            var select = new Select { Label = App.Text("Statistics"), MinWidth = 0 };
             select.Width = 256;
             Bind.OneWay(vm, nameof(vm.Branches), () => vm.Branches, branches =>
             {
                 select.Options = branches.Select(b => b.FriendlyName).ToList();
                 select.SelectedIndex = Math.Max(0, branches.IndexOf(vm.SelectedBranch));
             }, owner: select);
-            select.Changed += index =>
+            select.SelectionChanged += index =>
             {
                 if (index >= 0 && index < vm.Branches.Count)
                     vm.SelectedBranch = vm.Branches[index];
@@ -88,9 +90,9 @@ namespace SourceGit.Views
 
         private static Node Loading()
         {
-            var row = new Row { Justify = Justify.Center, AlignItems = Align.Center };
+            var row = new Row { JustifyContent = Justify.Center, AlignItems = Align.Center };
             row.Grow = 1;
-            row.Add(new Spinner());
+            row.Add(new Spinner { IsRunning = true });
             return row;
         }
 
@@ -105,10 +107,10 @@ namespace SourceGit.Views
             var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Sm };
             left.Width = 256;
             left.Shrink = 0;
-            var authors = new ListView<Models.StatisticsAuthor>(a => a.User.ToString(), AuthorRow, itemAnimations: false)
+            var authors = new ListView<Models.StatisticsAuthor>(AuthorRow)
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 26,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = report.Authors,
             };
             authors.Grow = 1;
@@ -145,12 +147,12 @@ namespace SourceGit.Views
             row.ToolTip = author.User.ToString();
             var avatar = new Avatar(16) { User = author.User };
             row.Add(avatar.View);
-            var name = new Text(author.User.Name) { MaxLines = 1 };
+            var name = new TextBlock(author.User.Name) { MaxLines = 1 };
             name.Grow = 1;
             name.Shrink = 1;
             name.MinWidth = 0;
             row.Add(name);
-            row.Add(new Text(author.Count.ToString()) { Color = Color.SecondaryLabel });
+            row.Add(new TextBlock(author.Count.ToString()) { TextColor = SemanticColor.SecondaryLabel });
             return row;
         }
 
@@ -158,19 +160,19 @@ namespace SourceGit.Views
         /// warning mark when it stopped at the most it reads.</summary>
         private static Node Totals(Models.StatisticsReport report)
         {
-            var row = new Row { AlignItems = Align.Center, Justify = Justify.SpaceBetween };
+            var row = new Row { AlignItems = Align.Center, JustifyContent = Justify.SpaceBetween };
             row.Add(Total("Statistics.TotalAuthors", report.Authors.Count));
             var commits = Total("Statistics.TotalCommits", report.Total);
             if (report.Total >= 200000)
-                commits.Add(new Icon(Icons.Get("Info")) { Size = 14, Color = Color.Warning, ToolTip = App.Text("Statistics.Tips") });
+                commits.Add(Symbol("Info", 14, SemanticColor.Warning, toolTip: App.Text("Statistics.Tips")));
             row.Add(commits);
             return row;
 
             static Row Total(string key, int count)
             {
                 var total = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
-                total.Add(new Text(Popups.ButtonText(key).Trim()) { Style = TextStyle.Caption, Color = Color.SecondaryLabel });
-                total.Add(new Text(count.ToString()) { Style = TextStyle.Caption });
+                total.Add(new TextBlock(Popups.ButtonText(key).Trim()) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel });
+                total.Add(new TextBlock(count.ToString()) { TextStyle = TextStyle.Caption });
                 return total;
             }
         }
@@ -178,9 +180,9 @@ namespace SourceGit.Views
         private static Node Heading(string key, string tip)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
-            row.Add(new Text(Popups.ButtonText(key)) { Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+            row.Add(new TextBlock(Popups.ButtonText(key)) { FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
             if (tip != null)
-                row.Add(new Icon(Icons.Get("Info")) { Size = 14, Color = Color.SecondaryLabel, ToolTip = tip });
+                row.Add(Symbol("Info", 14, SemanticColor.SecondaryLabel, toolTip: tip));
             return row;
         }
 
@@ -192,8 +194,9 @@ namespace SourceGit.Views
         /// pie's size is known; a name's tooltip says its count, which
         /// upstream shows on hover.
         /// </summary>
-        private sealed class Pie : DrawnWidget
+        private sealed class Pie
         {
+            private readonly DrawnView _pie;
             private readonly Models.StatisticsReport _report;
             private readonly Action<Models.StatisticsAuthor> _picked;
             private readonly Column _holder;
@@ -201,17 +204,26 @@ namespace SourceGit.Views
             private List<Slice> _slices = [];
             private (float W, float H) _placed;
 
-            public Pie(Models.StatisticsReport report, Action<Models.StatisticsAuthor> picked) : base("StatisticsPie", 0, 0)
+            public Pie(Models.StatisticsReport report, Action<Models.StatisticsAuthor> picked)
             {
                 _report = report;
                 _picked = picked;
-                Label = App.Text("Statistics.TopAuthors");
-                Grow = 1;
-                MinHeight = 0;
+                _pie = new DrawnView(new Size(0, 0), Draw)
+                {
+                    DebugName = "StatisticsPie",
+                    AccessibleName = App.Text("Statistics.TopAuthors"),
+                    Grow = 1,
+                    MinHeight = 0,
+                };
+                _pie.Pointer += (kind, point) =>
+                {
+                    if (kind == PointerKind.Down)
+                        Pressed(point.X, point.Y);
+                };
                 _holder = new Column { AlignItems = Align.Stretch };
                 _holder.Grow = 1;
                 _holder.MinHeight = 0;
-                _holder.Add(this);
+                _holder.Add(_pie);
             }
 
             public Node View => _holder;
@@ -222,19 +234,19 @@ namespace SourceGit.Views
                 public bool Left => Mid > Math.PI * 0.5;
             }
 
-            protected override void Draw(Canvas canvas)
+            private void Draw(Canvas canvas, Size size)
             {
-                float w = canvas.Width, h = canvas.Height;
+                float w = size.Width, h = size.Height;
                 var (cx, cy, r) = Geometry(w, h);
                 var authors = _report.Authors;
                 _slices = Slices();
                 if (authors.Count == 0)
                 {
-                    canvas.StrokeEllipse(cx - r, cy - r, r * 2, r * 2, s_colors[0]);
+                    canvas.StrokeEllipse(new Rect(cx - r, cy - r, r * 2, r * 2), s_colors[0]);
                 }
                 else if (_slices.Count == 1)
                 {
-                    canvas.FillEllipse(cx - r, cy - r, r * 2, r * 2, s_colors[0]);
+                    canvas.FillEllipse(new Rect(cx - r, cy - r, r * 2, r * 2), s_colors[0]);
                 }
                 else
                 {
@@ -314,7 +326,7 @@ namespace SourceGit.Views
                 if (_slices.Count <= 1)
                 {
                     var only = _slices.Count == 1 ? _slices[0].Title : "0";
-                    var text = new Text(only) { Color = _slices.Count == 1 ? Color.Rgba(255, 255, 255) : Color.Label };
+                    var text = new TextBlock(only) { TextColor = _slices.Count == 1 ? Color.FromRgb(255, 255, 255) : (Color)SemanticColor.Label };
                     Add(text, top: cy - 10, start: null, end: null, centred: true, w);
                     return;
                 }
@@ -381,9 +393,9 @@ namespace SourceGit.Views
             private static Row Name(Slice slice)
             {
                 var name = new Row { AlignItems = Align.Center, Gap = Spacing.Xs };
-                name.Add(new Text(slice.Title) { MaxLines = 1 });
-                name.Add(new Text(slice.Share.ToString("P1")) { Color = Color.SecondaryLabel });
-                var dot = new Dot(slice.Color);
+                name.Add(new TextBlock(slice.Title) { MaxLines = 1 });
+                name.Add(new TextBlock(slice.Share.ToString("P1")) { TextColor = SemanticColor.SecondaryLabel });
+                var dot = Dot(slice.Color);
                 dot.Width = 8;
                 dot.Shrink = 0;
                 dot.Height = 8;
@@ -392,30 +404,31 @@ namespace SourceGit.Views
                 return name;
             }
 
-            private sealed class Dot(Color color) : DrawnWidget("StatisticsPieDot", 0, 0)
-            {
-                protected override void Draw(Canvas canvas) => canvas.FillEllipse(0, 0, canvas.Width, canvas.Height, color);
-            }
+            private static DrawnView Dot(Color color) => new(new Size(8, 8), (canvas, size) =>
+                canvas.FillEllipse(new Rect(0, 0, size.Width, size.Height), color))
+            { DebugName = "StatisticsPieDot" };
 
             private void Add(Node label, float top, float? start, float? end, bool centred, float w)
             {
                 if (centred)
                 {
-                    var row = new Row { Justify = Justify.Center, AlignItems = Align.Center };
+                    var row = new Row { JustifyContent = Justify.Center, AlignItems = Align.Center };
                     row.Height = 20;
-                    row.Inset = new Thickness(top, 0, Length.Auto, 0);
+                    row.Position = Position.Absolute;
+                    row.Inset = new Edges(top, 0, Length.Auto, 0);
                     row.Add(label);
                     label = row;
                 }
                 else
                 {
-                    label.Inset = new Thickness(top, end.HasValue ? end.Value : Length.Auto, Length.Auto, start.HasValue ? start.Value : Length.Auto);
+                    label.Position = Position.Absolute;
+                    label.Inset = new Edges(top, end.HasValue ? end.Value : Length.Auto, Length.Auto, start.HasValue ? start.Value : Length.Auto);
                 }
                 _holder.Add(label);
                 _labels.Add(label);
             }
 
-            protected override void OnPointerPressed(float x, float y)
+            private void Pressed(float x, float y)
             {
                 var (cx, cy, r) = Geometry(_placed.W, _placed.H);
                 var (dx, dy) = (x - cx, y - cy);
@@ -431,19 +444,19 @@ namespace SourceGit.Views
             // Upstream's colours, the same in either appearance.
             private static readonly Color[] s_colors =
             [
-                Color.Rgba(255, 165, 0), // Orange
-                Color.Rgba(34, 139, 34), // ForestGreen
-                Color.Rgba(64, 224, 208), // Turquoise
-                Color.Rgba(128, 128, 0), // Olive
-                Color.Rgba(255, 0, 255), // Magenta
-                Color.Rgba(255, 0, 0), // Red
-                Color.Rgba(240, 230, 140), // Khaki
-                Color.Rgba(0, 255, 0), // Lime
-                Color.Rgba(65, 105, 225), // RoyalBlue
-                Color.Rgba(0, 128, 128), // Teal
+                Color.FromRgb(255, 165, 0), // Orange
+                Color.FromRgb(34, 139, 34), // ForestGreen
+                Color.FromRgb(64, 224, 208), // Turquoise
+                Color.FromRgb(128, 128, 0), // Olive
+                Color.FromRgb(255, 0, 255), // Magenta
+                Color.FromRgb(255, 0, 0), // Red
+                Color.FromRgb(240, 230, 140), // Khaki
+                Color.FromRgb(0, 255, 0), // Lime
+                Color.FromRgb(65, 105, 225), // RoyalBlue
+                Color.FromRgb(0, 128, 128), // Teal
             ];
 
-            private static readonly Color s_others = Color.Rgba(128, 128, 128);
+            private static readonly Color s_others = Color.FromRgb(128, 128, 128);
         }
 
         /// <summary>
@@ -482,7 +495,7 @@ namespace SourceGit.Views
                 _scroll.Content.MinWidth = Length.Percent(100);
                 _scroll.Content.AlignItems = Align.Stretch;
                 _plot = new Plot(this);
-                _scroll.Content.Add(_plot);
+                _scroll.Content.Add(_plot.View);
                 _view.Add(_scroll);
             }
 
@@ -527,7 +540,8 @@ namespace SourceGit.Views
                     var y = (float)Math.Floor(chart * i * 0.125);
                     var value = Math.Floor(max * (1.0 - i * 0.125));
                     var label = Caption(value.ToString());
-                    label.Inset = new Thickness(y - 8, 8, Length.Auto, Length.Auto);
+                    label.Position = Position.Absolute;
+                    label.Inset = new Edges(y - 8, 8, Length.Auto, Length.Auto);
                     _scale.Add(label);
                     _placed.Add(label);
                 }
@@ -544,9 +558,10 @@ namespace SourceGit.Views
                     var half = sample.Label.Length * 3.5f;
                     if ((samples.Count - 1 - i) % every == 0 && x + step / 2 + half <= w && x + step / 2 - half >= 0)
                     {
-                        var time = new Row { Justify = Justify.Center };
+                        var time = new Row { JustifyContent = Justify.Center };
                         time.Width = step * every;
-                        time.Inset = new Thickness(chart + 6, Length.Auto, Length.Auto, x + step / 2 - step * every / 2);
+                        time.Position = Position.Absolute;
+                        time.Inset = new Edges(chart + 6, Length.Auto, Length.Auto, x + step / 2 - step * every / 2);
                         time.Add(Caption(sample.Label));
                         _scroll.Content.Add(time);
                         _placed.Add(time);
@@ -556,30 +571,37 @@ namespace SourceGit.Views
                     var tip = new Row();
                     tip.Width = step;
                     tip.Height = chart;
-                    tip.Inset = new Thickness(0, Length.Auto, Length.Auto, x);
+                    tip.Position = Position.Absolute;
+                    tip.Inset = new Edges(0, Length.Auto, Length.Auto, x);
                     var commits = $"{sample.Label}\n{Popups.ButtonText("Statistics.TopAuthors.Count")}: {sample.Total}";
                     tip.ToolTip = _samples.HasSpecialUser ? $"{commits}\n{_author()}: {sample.User}" : commits;
                     _scroll.Content.Add(tip);
                     _placed.Add(tip);
                 }
                 if (latest)
-                    _scroll.ScrollTo(float.MaxValue, 0);
+                    _scroll.ScrollTo(new Point(float.MaxValue, 0));
             }
 
-            private static Text Caption(string text) => new(text) { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
+            private static TextBlock Caption(string text) => new(text) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
 
-            private sealed class Plot : DrawnWidget
+            private sealed class Plot
             {
                 private readonly Bars _bars;
                 private List<Sample> _samples = [];
                 private (float W, float H, List<Sample> Samples) _placed;
 
-                public Plot(Bars bars) : base("StatisticsBars", 0, 0)
+                public Plot(Bars bars)
                 {
                     _bars = bars;
-                    Label = App.Text("Statistics.Commits");
-                    Grow = 1;
+                    View = new DrawnView(new Size(0, 0), Draw)
+                    {
+                        DebugName = "StatisticsBars",
+                        AccessibleName = App.Text("Statistics.Commits"),
+                        Grow = 1,
+                    };
                 }
+
+                public DrawnView View { get; }
 
                 public List<Sample> Samples
                 {
@@ -587,18 +609,18 @@ namespace SourceGit.Views
                     {
                         _samples = value;
                         // Upstream's bars are at least 10 points apart.
-                        MinWidth = value.Count * 10;
-                        Redraw();
+                        View.MinWidth = value.Count * 10;
+                        View.Redraw();
                     }
                 }
 
-                protected override void Draw(Canvas canvas)
+                private void Draw(Canvas canvas, Size size)
                 {
-                    float w = canvas.Width, h = canvas.Height, chart = h - Band;
+                    float w = size.Width, h = size.Height, chart = h - Band;
                     for (var i = 1; i <= 8; i++)
                     {
                         var y = (float)Math.Floor(chart * i * 0.125) + 0.5f;
-                        canvas.FillRect(0, y, w, 0.5f, s_lines);
+                        canvas.FillRect(new Rect(0, y, w, 0.5f), s_lines);
                     }
                     var samples = _samples;
                     var max = _bars._samples?.MaxValue ?? 8;
@@ -611,7 +633,7 @@ namespace SourceGit.Views
                         {
                             var sample = samples[i];
                             var middle = i * step + step / 2;
-                            canvas.FillRect(middle - 0.5f, chart, 1, 4, s_ticks);
+                            canvas.FillRect(new Rect(middle - 0.5f, chart, 1, 4), s_ticks);
                             if (sample.Total == 0)
                                 continue;
                             var top = chart * (1 - (float)sample.Total / max);
@@ -622,12 +644,12 @@ namespace SourceGit.Views
                                 if (sample.User > 0)
                                 {
                                     var mine = chart * (1 - (float)sample.User / max);
-                                    Bar(canvas, start + width + 2, mine, width, chart - mine, Color.Accent);
+                                    Bar(canvas, start + width + 2, mine, width, chart - mine, SemanticColor.Accent);
                                 }
                             }
                             else
                             {
-                                Bar(canvas, middle - width / 2, top, width, chart - top, Color.Accent);
+                                Bar(canvas, middle - width / 2, top, width, chart - top, SemanticColor.Accent);
                             }
                         }
                     }
@@ -645,15 +667,29 @@ namespace SourceGit.Views
                 // corners squared by a plain one.
                 private static void Bar(Canvas canvas, float x, float y, float w, float h, Color color)
                 {
-                    canvas.FillRect(x, y, w, h, color, Math.Min(2, h / 2));
+                    canvas.FillRect(new Rect(x, y, w, h), color, Math.Min(2, h / 2));
                     if (h > 2)
-                        canvas.FillRect(x, y + h - 2, w, 2, color);
+                        canvas.FillRect(new Rect(x, y + h - 2, w, 2), color);
                 }
             }
 
-            private static readonly Color s_lines = Color.Rgba(128, 128, 128, 102);
-            private static readonly Color s_ticks = Color.Rgba(128, 128, 128);
-            private static readonly Color s_behind = Color.Rgba(128, 128, 128, 72);
+            private static readonly Color s_lines = Color.FromRgb(128, 128, 128, 102);
+            private static readonly Color s_ticks = Color.FromRgb(128, 128, 128);
+            private static readonly Color s_behind = Color.FromRgb(128, 128, 128, 72);
+        }
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
         }
     }
 }

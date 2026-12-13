@@ -37,11 +37,11 @@ namespace SourceGit.Views
         public static Row Field(string label, Node control, bool top = false)
         {
             var row = new Row { Gap = Metrics.FieldGap, AlignItems = top ? Align.Start : Align.Center };
-            var side = new Row { Justify = Justify.End };
+            var side = new Row { JustifyContent = Justify.End };
             side.Width = LabelWidth;
             side.Shrink = 0;
             if (!string.IsNullOrEmpty(label))
-                side.Add(new Text(label.Trim()) { MaxLines = 1, Margin = new Thickness(top ? Spacing.Xs : Spacing.None, Spacing.None, Spacing.None, Spacing.None) });
+                side.Add(new Mitsuamia.TextBlock(label.Trim()) { MaxLines = 1, Margin = new Edges(top ? Spacing.Xs : Spacing.None, Spacing.None, Spacing.None, Spacing.None) });
             row.Add(side);
             control.Grow = 1;
             control.MinWidth = 0;
@@ -51,25 +51,25 @@ namespace SourceGit.Views
 
         public static TextInput TextValue(string value, Action<string> set, string placeholder = "")
         {
-            var input = new TextInput { Value = value ?? "", Placeholder = placeholder ?? "" };
-            input.Changed += set;
+            var input = new TextInput { Text = value ?? "", Placeholder = placeholder ?? "" };
+            input.TextChanged += set;
             return input;
         }
 
         public static TextArea TextBlock(string value, int lines, Action<string> set)
         {
-            var area = new TextArea { Value = value ?? "" };
+            var area = new TextArea { Text = value ?? "" };
             area.Height = lines * 17 + 10;
-            area.Changed += set;
+            area.TextChanged += set;
             return area;
         }
 
-        public static Checkbox Check(string label, bool value, Action<bool> set, string tip = null)
+        public static CheckBox Check(string label, bool value, Action<bool> set, string tip = null)
         {
-            var check = new Checkbox(label) { IsChecked = value };
+            var check = new CheckBox(label) { IsChecked = value };
             if (tip != null)
                 check.ToolTip = tip;
-            check.Changed += set;
+            check.Toggled += set;
             return check;
         }
 
@@ -78,10 +78,10 @@ namespace SourceGit.Views
         public static Select Choice(string label, IEnumerable<string> options, int index, Action<int> set)
         {
             var list = options.ToList();
-            var select = new Select(label) { Options = list, MinWidth = 0 };
+            var select = new Select { Label = label, Options = list, MinWidth = 0 };
             if (list.Count > 0)
                 select.SelectedIndex = Math.Clamp(index, 0, list.Count - 1);
-            select.Changed += set;
+            select.SelectionChanged += set;
             return select;
         }
 
@@ -100,14 +100,14 @@ namespace SourceGit.Views
             input.MinWidth = 0;
             row.Add(input);
             var browse = new Button("…") { ToolTip = title };
-            browse.Click += async () =>
+            browse.Clicked += async () =>
             {
                 var path = pick == Pick.Folder
-                    ? await Dialogs.OpenFolder(window(), title)
-                    : (await Dialogs.OpenFiles(window(), title)).FirstOrDefault();
+                    ? await Dialogs.OpenFolderAsync(title, owner: window())
+                    : await Dialogs.OpenFileAsync(title, owner: window());
                 if (string.IsNullOrEmpty(path))
                     return;
-                input.Value = path;
+                input.Text = path;
                 set(path);
             };
             row.Add(browse);
@@ -122,7 +122,7 @@ namespace SourceGit.Views
             control.Grow = 1;
             control.MinWidth = 0;
             row.Add(control);
-            row.Add(new Icon(Icons.Get("Info")) { Size = 14, Color = Color.SecondaryLabel, ToolTip = tip });
+            row.Add(new SymbolIcon { IconSize = 14, TextColor = SemanticColor.SecondaryLabel, ToolTip = tip }.With(Icons.Get("Info")));
             return row;
         }
 
@@ -130,12 +130,12 @@ namespace SourceGit.Views
         /// line under them.</summary>
         public static Node Section(string icon, string title)
         {
-            var column = new Column { Gap = Spacing.Sm, AlignItems = Align.Stretch, Margin = new Thickness(Spacing.Sm, Spacing.None, Spacing.None, Spacing.None) };
+            var column = new Column { Gap = Spacing.Sm, AlignItems = Align.Stretch, Margin = new Edges(Spacing.Sm, Spacing.None, Spacing.None, Spacing.None) };
             var heading = new Row { Gap = Spacing.Sm, AlignItems = Align.Center };
-            heading.Add(new Icon(Icons.Get(icon)) { Size = 12 });
-            heading.Add(new Text(title) { Weight = FontWeight.Bold });
+            heading.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get(icon)));
+            heading.Add(new Mitsuamia.TextBlock(title) { FontWeight = FontWeight.Bold });
             column.Add(heading);
-            column.Add(new Separator(Orientation.Horizontal));
+            column.Add(new Separator { Orientation = Orientation.Horizontal });
             return column;
         }
 
@@ -143,7 +143,7 @@ namespace SourceGit.Views
         public static Column Stacked(string label, Node control)
         {
             var column = new Column { Gap = Metrics.LabelGap, AlignItems = Align.Stretch };
-            column.Add(new Text(label.Trim()));
+            column.Add(new Mitsuamia.TextBlock(label.Trim()));
             column.Add(control);
             return column;
         }
@@ -182,29 +182,29 @@ namespace SourceGit.Views
             var left = new Column { AlignItems = Align.Stretch, Gap = Spacing.Xs };
             left.Width = 200;
             left.Shrink = 0;
-            var keys = new System.Runtime.CompilerServices.ConditionalWeakTable<T, string>();
-            var next = 0;
-            var list = new ListView<T>(item => keys.GetValue(item, _ => (++next).ToString()), item =>
+            // A row stays with its item: the same object, as the settings
+            // are.
+            var list = new ListView<T>(item =>
             {
                 var line = new Row { Gap = Metrics.RowGap, AlignItems = Align.Center, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
-                line.Add(new Icon(Icons.Get(icon)) { Size = 12 });
-                var text = new Text(name(item)) { MaxLines = 1 };
+                line.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get(icon)));
+                var text = new Mitsuamia.TextBlock(name(item)) { MaxLines = 1 };
                 text.Shrink = 1;
                 text.MinWidth = 0;
                 line.Add(text);
-                Bind.OneWay(item, nameProperty, () => name(item), v => text.Value = v ?? "", owner: line);
+                Bind.OneWay(item, nameProperty, () => name(item), v => text.Text = v ?? "", owner: line);
                 return line;
-            }, itemAnimations: false)
+            })
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 26,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
                 Items = items,
             };
             list.Grow = 1;
             list.MinHeight = 0;
             left.Add(list);
 
-            var right = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            var right = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             right.Grow = 1;
             right.MinWidth = 0;
             Node shown = null;
@@ -228,11 +228,11 @@ namespace SourceGit.Views
                 shown?.Destroy();
                 if (item == null)
                 {
-                    shown = new Icon(Icons.Get("Empty")) { Size = 64, Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+                    shown = new SymbolIcon { IconSize = 64, TextColor = SemanticColor.SecondaryLabel, AlignSelf = Align.Center }.With(Icons.Get("Empty"));
                 }
                 else
                 {
-                    var fields = new Column { Gap = Spacing.Md, AlignItems = Align.Stretch, Justify = Justify.Start };
+                    var fields = new Column { Gap = Spacing.Md, AlignItems = Align.Stretch, JustifyContent = Justify.Start };
                     fields.Grow = 1;
                     fields.Add(detail(item));
                     shown = fields;
@@ -249,7 +249,13 @@ namespace SourceGit.Views
             list.SelectionChanged += selected => Show(selected.Count > 0 ? selected[0] : null);
             // An item gone (removed) takes its fields with it; a move keeps
             // the pick but changes which way it can go.
-            list.ItemsChanged += () => Show(picked != null && items.Contains(picked) ? picked : null);
+            if (items is System.Collections.Specialized.INotifyCollectionChanged observed)
+            {
+                void Changed(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) =>
+                    Show(picked != null && items.Contains(picked) ? picked : null);
+                observed.CollectionChanged += Changed;
+                list.Destroyed += () => observed.CollectionChanged -= Changed;
+            }
 
             var buttons = new Row { AlignItems = Align.Center, Gap = Metrics.ButtonGap };
             // Upstream's have only icons, and no names to read out.
@@ -282,24 +288,22 @@ namespace SourceGit.Views
 
         /// <summary>Upstream's small icon buttons under a list.</summary>
         public static Button Small(string icon, string name) =>
-            new(name)
+            new Button(name)
             {
-                Icon = Icons.Get(icon, 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = name,
-            };
+            }.With(Icons.Get(icon, 14));
 
         public static Button Small(string icon, string name, Action click)
         {
             var button = new Button(name)
             {
-                Icon = Icons.Get(icon, 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = name,
-            };
-            button.Click += click;
+            }.With(Icons.Get(icon, 14));
+            button.Clicked += click;
             return button;
         }
 
@@ -312,11 +316,11 @@ namespace SourceGit.Views
             column.Add(Stacked(App.Text("Configure.CustomAction.Scope"), Choice(App.Text("Configure.CustomAction.Scope"),
                 new[] { "Repository", "Commit", "Branch", "Tag", "Remote", "File" }.Select(s => App.Text($"Configure.CustomAction.Scope.{s}")),
                 (int)action.Scope, i => action.Scope = (Models.CustomActionScope)i)));
-            var controls = new Button(ControlsTitle(action)) { Icon = Icons.Get("Edit", 14) };
-            controls.Click += () => CustomActionControls.Show(window(), action.Controls);
+            var controls = new Button(ControlsTitle(action)).With(Icons.Get("Edit", 14));
+            controls.Clicked += () => CustomActionControls.Show(window(), action.Controls);
             void Count(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => controls.Label = ControlsTitle(action);
             action.Controls.CollectionChanged += Count;
-            controls.Forgotten += () => action.Controls.CollectionChanged -= Count;
+            controls.Destroyed += () => action.Controls.CollectionChanged -= Count;
             var controlsRow = new Row();
             controlsRow.Add(controls);
             column.Add(Stacked(App.Text("Configure.CustomAction.InputControls"), controlsRow));
@@ -333,13 +337,31 @@ namespace SourceGit.Views
 
         /// <summary>A window's tabs, each a page; titled as upstream's tab
         /// headers, in the platform's case.</summary>
-        public static Tabs Tabs(params (string Key, Node Page)[] pages)
+        public static TabView Tabs(params (string Key, Node Page)[] pages)
         {
-            var tabs = new Tabs();
+            var tabs = new TabView();
             tabs.Grow = 1;
-            foreach (var (key, page) in pages)
-                tabs.Add(key == "Preferences.CodeView" ? "Code View" : Popups.ButtonText(key), page);
+            foreach (var (_, page) in pages)
+                tabs.Add(page);
+            tabs.TabTitles = pages.Select(p => p.Key == "Preferences.CodeView" ? "Code View" : Popups.ButtonText(p.Key)).ToList();
             return tabs;
+        }
+    }
+
+    /// <summary>An icon set where an initializer's <c>Icon =</c> was: the
+    /// vector icons are set by a call now.</summary>
+    file static class IconInit
+    {
+        public static T With<T>(this T node, VectorIcon icon) where T : Node
+        {
+            switch (node)
+            {
+                case Button b: b.SetIcon(icon); break;
+                case ToggleButton t: t.SetIcon(icon); break;
+                case MenuButton m: m.SetIcon(icon); break;
+                case SymbolIcon s: s.SetIcon(icon); break;
+            }
+            return node;
         }
     }
 }

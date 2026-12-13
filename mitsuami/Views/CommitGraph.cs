@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-using Avalonia;
 using Mitsuamia;
+
+using Point = Avalonia.Point;
 
 namespace SourceGit.Views
 {
@@ -109,13 +110,13 @@ namespace SourceGit.Views
         /// its top at the canvas's, stretched to the canvas's height: the
         /// platform's rows are higher than upstream's on GTK and WinUI.
         /// The dots keep their size.</summary>
-        public void Draw(Canvas canvas, int row)
+        public void Draw(Canvas canvas, Size size, int row)
         {
             var thickness = (float)Models.CommitGraph.GetPen(0).Thickness;
-            var scale = canvas.Height > 0 ? canvas.Height / (double)RowHeight : 1;
+            var scale = size.Height > 0 ? size.Height / (double)RowHeight : 1;
             var top = row * (double)RowHeight;
             var bottom = top + RowHeight;
-            var grayedLine = Color.Rgba(128, 128, 128, 102);
+            var grayedLine = Color.FromRgb(128, 128, 128, 102);
 
             // A path per pen, of every piece's part in the row.
             if (_pieces.TryGetValue(row, out var pieces))
@@ -147,8 +148,8 @@ namespace SourceGit.Views
             if (_dots.TryGetValue(row, out var dots))
             {
                 // Upstream's dots are filled with the list's background.
-                var fill = Color.ControlBackground;
-                var grayed = Color.Rgba(128, 128, 128);
+                Color fill = SemanticColor.ControlBackground;
+                var grayed = Color.FromRgb(128, 128, 128);
                 foreach (var dot in dots)
                 {
                     var x = (float)dot.Center.X;
@@ -157,17 +158,17 @@ namespace SourceGit.Views
                     switch (dot.Type)
                     {
                         case Models.CommitGraph.DotType.Head:
-                            canvas.FillEllipse(x - 6, y - 6, 12, 12, fill);
-                            canvas.StrokeEllipse(x - 6, y - 6, 12, 12, pen, thickness);
-                            canvas.FillEllipse(x - 3, y - 3, 6, 6, pen);
+                            canvas.FillEllipse(new Rect(x - 6, y - 6, 12, 12), fill);
+                            canvas.StrokeEllipse(new Rect(x - 6, y - 6, 12, 12), pen, thickness);
+                            canvas.FillEllipse(new Rect(x - 3, y - 3, 6, 6), pen);
                             break;
                         case Models.CommitGraph.DotType.Merge:
-                            canvas.FillEllipse(x - 6, y - 6, 12, 12, pen);
+                            canvas.FillEllipse(new Rect(x - 6, y - 6, 12, 12), pen);
                             canvas.StrokePath(FormattableString.Invariant($"M{x} {y - 3}V{y + 3}M{x - 3} {y}H{x + 3}"), fill, 2);
                             break;
                         default:
-                            canvas.FillEllipse(x - 3, y - 3, 6, 6, fill);
-                            canvas.StrokeEllipse(x - 3, y - 3, 6, 6, pen, thickness);
+                            canvas.FillEllipse(new Rect(x - 3, y - 3, 6, 6), fill);
+                            canvas.StrokeEllipse(new Rect(x - 3, y - 3, 6, 6), pen, thickness);
                             break;
                     }
                 }
@@ -177,7 +178,7 @@ namespace SourceGit.Views
         private static Color PenColor(int index)
         {
             var c = Models.CommitGraph.GetPen(index).Color;
-            return Color.Rgba(c.R, c.G, c.B, c.A);
+            return Color.FromRgb(c.R, c.G, c.B, c.A);
         }
 
         private static void Append(StringBuilder data, string command, Point p, double top, double scale) =>
@@ -245,24 +246,28 @@ namespace SourceGit.Views
     /// (upstream's <c>LeftMargin</c>) and as high as the row: at least
     /// upstream's, stretched to the platform's (its column fills its
     /// rows).</summary>
-    public sealed class CommitGraphCell : DrawnWidget
+    public sealed class CommitGraphCell
     {
         private readonly Func<CommitGraphRows> _graph;
         private int _row;
 
-        public CommitGraphCell(Func<CommitGraphRows> graph) : base("CommitGraph", 0, CommitGraphRows.RowHeight)
+        public CommitGraphCell(Func<CommitGraphRows> graph)
         {
             _graph = graph;
+            View = new DrawnView(new Size(0, CommitGraphRows.RowHeight), (canvas, size) => _graph().Draw(canvas, size, _row))
+            {
+                DebugName = "CommitGraph",
+            };
         }
+
+        public DrawnView View { get; }
 
         /// <summary>Shows the graph at this row, with lanes this wide.</summary>
         public void Show(int row, double width)
         {
             _row = row;
-            SetSize((float)width, CommitGraphRows.RowHeight);
-            Redraw();
+            View.NaturalSize = new Size((float)width, CommitGraphRows.RowHeight);
+            View.Redraw();
         }
-
-        protected override void Draw(Canvas canvas) => _graph().Draw(canvas, _row);
     }
 }

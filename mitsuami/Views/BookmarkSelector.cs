@@ -30,14 +30,14 @@ namespace SourceGit.Views
                 var bookmark = i;
                 var button = new ToggleButton(Names[i])
                 {
-                    Icon = icon,
-                    IconOnly = true,
-                    IconColor = Welcome.BookmarkColor(i),
+                    IsIconOnly = true,
+                    TextColor = Welcome.BookmarkColor(i),
                     ToolTip = Names[i],
                     IsChecked = i == 0,
                 };
+                button.SetIcon(icon);
                 // Pressing the chosen one again keeps it chosen.
-                button.Changed += _ => Choose(bookmark);
+                button.Toggled += _ => Choose(bookmark);
                 _buttons[i] = button;
                 Add(button);
             }

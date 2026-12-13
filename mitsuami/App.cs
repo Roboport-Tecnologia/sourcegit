@@ -75,9 +75,9 @@ namespace SourceGit
         public static async Task<bool> AskConfirmAsync(string message, Models.ConfirmButtonType buttonType = Models.ConfirmButtonType.OkCancel)
         {
             var (yes, no) = buttonType == Models.ConfirmButtonType.YesNo ? ("Yes", "No") : ("Sure", "Cancel");
-            var buttons = new[] { Views.Popups.ButtonText(yes), Views.Popups.ButtonText(no) };
             var destructive = message == Text("Checkout.WarnLostCommits") || message == Text("WorkingCopy.ClearCommitHistories.Confirm");
-            return await Mitsuamia.Dialogs.Alert(s_mainWindow, message, "", buttons, Mitsuamia.AlertStyle.Warning, destructive ? 0 : -1) == 0;
+            var buttons = new AlertButton[] { new(Views.Popups.ButtonText(yes), destructive), Views.Popups.ButtonText(no) };
+            return await s_mainWindow.AlertAsync(message, null, AlertStyle.Warning, buttons) == 0;
         }
 
         /// <summary>Upstream's <c>ConfirmEmptyCommit</c> window as an alert:
@@ -87,7 +87,7 @@ namespace SourceGit
         public static async Task<Models.ConfirmEmptyCommitResult> AskConfirmEmptyCommitAsync(bool hasLocalChanges, bool hasSelectedUnstaged)
         {
             var results = new List<Models.ConfirmEmptyCommitResult> { Models.ConfirmEmptyCommitResult.Cancel, Models.ConfirmEmptyCommitResult.CreateEmptyCommit };
-            var buttons = new List<string> { Views.Popups.ButtonText("Cancel"), Views.Popups.ButtonText("ConfirmEmptyCommit.Continue") };
+            var buttons = new List<AlertButton> { Views.Popups.ButtonText("Cancel"), Views.Popups.ButtonText("ConfirmEmptyCommit.Continue") };
             if (hasLocalChanges)
             {
                 results.Add(Models.ConfirmEmptyCommitResult.StageAllAndCommit);
@@ -99,7 +99,7 @@ namespace SourceGit
                 buttons.Add(Views.Popups.ButtonText("ConfirmEmptyCommit.StageSelectedThenCommit"));
             }
             var message = Text(hasLocalChanges ? "ConfirmEmptyCommit.WithLocalChanges" : "ConfirmEmptyCommit.NoLocalChanges");
-            var chosen = await Mitsuamia.Dialogs.Alert(s_mainWindow, message, "", buttons, Mitsuamia.AlertStyle.Warning);
+            var chosen = await s_mainWindow.AlertAsync(message, null, AlertStyle.Warning, buttons);
             return chosen >= 0 && chosen < results.Count ? results[chosen] : Models.ConfirmEmptyCommitResult.Cancel;
         }
 
@@ -174,12 +174,20 @@ namespace SourceGit
                     // SOURCEGIT_CAPTURE_EACH also captures right after each
                     // pick, before anything settles, to catch what flashes.
                     if (Environment.GetEnvironmentVariable("SOURCEGIT_CAPTURE_EACH") == "1")
-                        await s_mainWindow.CapturePng(path.Replace(".png", $"-{shown++}.png"));
+                        await s_mainWindow.CaptureAsync(path.Replace(".png", $"-{shown++}.png"));
                     await Task.Delay(TimeSpan.FromSeconds(1));
                 }
             }
-            var ok = await (Views.Notifications.Shown ?? Views.Workspaces.Shown ?? Views.Popups.Shown ?? Views.AssumeUnchanged.Shown ?? Views.Logs.Shown ?? Views.Statistics.Shown ?? Views.RepositorySettings.Shown ?? Views.Preferences.Shown ?? Views.SSHKeyHelper.Shown ?? Views.Hotkeys.Shown ?? Views.About.Shown ?? Views.Compare.Shown ?? Views.HistoryWindows.Shown ?? Views.LfsLocks.Shown ?? Views.CommandPalette.Shown ?? Views.ConventionalCommit.Shown ?? Views.AIAssistant.Shown ?? Views.InteractiveRebase.Editing ?? Views.InteractiveRebase.Shown ?? s_mainWindow).CapturePng(path);
-            Console.WriteLine(ok ? $"Captured to {path}" : "Capture failed");
+            var window = Views.Notifications.Shown ?? Views.Workspaces.Shown ?? Views.Popups.Shown ?? Views.AssumeUnchanged.Shown ?? Views.Logs.Shown ?? Views.Statistics.Shown ?? Views.RepositorySettings.Shown ?? Views.Preferences.Shown ?? Views.SSHKeyHelper.Shown ?? Views.Hotkeys.Shown ?? Views.About.Shown ?? Views.Compare.Shown ?? Views.HistoryWindows.Shown ?? Views.LfsLocks.Shown ?? Views.CommandPalette.Shown ?? Views.ConventionalCommit.Shown ?? Views.AIAssistant.Shown ?? Views.InteractiveRebase.Editing ?? Views.InteractiveRebase.Shown ?? s_mainWindow;
+            try
+            {
+                await window.CaptureAsync(path);
+                Console.WriteLine($"Captured to {path}");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"Capture failed: {e.Message}");
+            }
         }
 
         private static MenuItem Find(IReadOnlyList<MenuEntry> entries, string title)
@@ -189,8 +197,8 @@ namespace SourceGit
                 var found = entry switch
                 {
                     // As a click: a disabled item can't be picked.
-                    MenuItem item when item.Enabled && item.Title.StartsWith(title, StringComparison.OrdinalIgnoreCase) => item,
-                    Submenu submenu => Find(submenu.Entries, title),
+                    MenuItem item when item.IsEnabled && item.Title.StartsWith(title, StringComparison.OrdinalIgnoreCase) => item,
+                    Submenu submenu => Find(submenu.Items, title),
                     _ => null,
                 };
                 if (found != null)

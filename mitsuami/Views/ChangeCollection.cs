@@ -17,8 +17,15 @@ namespace SourceGit.Views
     /// </summary>
     public sealed class ChangeCollection
     {
-        /// <summary>A row: a change, or a folder of the tree.</summary>
-        private sealed record Item(string Key, Models.Change Change, ViewModels.ChangeTreeNode Node);
+        /// <summary>A row: a change, or a folder of the tree. The list keeps a
+        /// row per item by equality, so an item is its key: a refresh's new
+        /// objects for the same change keep their row.</summary>
+        private sealed record Item(string Key, Models.Change Change, ViewModels.ChangeTreeNode Node)
+        {
+            public bool Equals(Item other) => other is not null && other.Key == Key;
+
+            public override int GetHashCode() => Key.GetHashCode();
+        }
 
         private readonly bool _unstaged;
         private readonly Dictionary<string, Item> _byKey = [];
@@ -33,17 +40,13 @@ namespace SourceGit.Views
         public ChangeCollection(bool unstaged)
         {
             _unstaged = unstaged;
-            _list = new TreeView<Item>(item => item.Key, Children, Row, SelectionMode.Multiple, itemAnimations: false) { EstimatedRowHeight = 24 };
-            // The user opened or closed folders with the platform's
+            _list = new TreeView<Item>(Row, Children) { SelectionMode = SelectionMode.Multiple };
+            // The user opened or closed a folder with the platform's
             // disclosure or keys.
-            _list.ExpandedChanged += open =>
+            _list.ExpandedChanged += (item, open) =>
             {
-                var now = open.ToHashSet();
-                foreach (var item in _byNode.Values)
-                {
-                    if (item.Node.IsFolder)
-                        item.Node.IsExpanded = now.Contains(item);
-                }
+                if (_byKey.TryGetValue(item.Key, out var now) && now.Node is { IsFolder: true } folder)
+                    folder.IsExpanded = open;
             };
             _list.SelectionChanged += _ =>
             {
@@ -55,7 +58,7 @@ namespace SourceGit.Views
             };
             // Upstream's double-click, and Return: a folder opens or closes,
             // a change is staged or unstaged.
-            _list.Activated += item =>
+            _list.ItemActivated += item =>
             {
                 if (item.Node is { IsFolder: true } folder)
                     Toggle(folder.FullPath);
@@ -65,13 +68,13 @@ namespace SourceGit.Views
             // Upstream's tree keys, where the platform's tree leaves them
             // (GTK's take Shift): ← closes a folder or goes to its parent, →
             // opens one or goes to its first child.
-            _list.OnKey(Shortcut.Of(Key.Left), () => Step(back: true));
-            _list.OnKey(Shortcut.Of(Key.Right), () => Step(back: false));
+            _list.OnKey(new Shortcut(Key.Left), () => Step(back: true));
+            _list.OnKey(new Shortcut(Key.Right), () => Step(back: false));
         }
 
         private readonly TreeView<Item> _list;
 
-        public ListView View => _list;
+        public TreeView View => _list;
 
         /// <summary>The user changed the selection: upstream's binding of
         /// <c>Selection</c> back to the view model.</summary>
@@ -174,18 +177,18 @@ namespace SourceGit.Views
         public static MenuButton ModeButton()
         {
             var prefs = ViewModels.Preferences.Instance;
-            var mode = new MenuButton(App.Text("ChangeDisplayMode")) { IconOnly = true, Style = ButtonStyle.Borderless, ToolTip = App.Text("ChangeDisplayMode") };
+            var mode = new MenuButton(App.Text("ChangeDisplayMode")) { IsIconOnly = true, Style = ButtonStyle.Borderless, ToolTip = App.Text("ChangeDisplayMode") };
             Bind.OneWay(prefs, nameof(prefs.ChangeViewMode), () => prefs.ChangeViewMode, m =>
             {
-                mode.Icon = Icons.Get(m.ToString(), 14);
+                mode.SetIcon(Icons.Get(m.ToString(), 14));
                 mode.Menu =
                 [
                     new MenuItem(App.Text("ChangeDisplayMode.List"), () => prefs.ChangeViewMode = Models.ChangeViewMode.List)
-                    { Checked = m == Models.ChangeViewMode.List, Radio = true },
+                    { IsChecked = m == Models.ChangeViewMode.List, IsRadio = true },
                     new MenuItem(App.Text("ChangeDisplayMode.Grid"), () => prefs.ChangeViewMode = Models.ChangeViewMode.Grid)
-                    { Checked = m == Models.ChangeViewMode.Grid, Radio = true },
+                    { IsChecked = m == Models.ChangeViewMode.Grid, IsRadio = true },
                     new MenuItem(App.Text("ChangeDisplayMode.Tree"), () => prefs.ChangeViewMode = Models.ChangeViewMode.Tree)
-                    { Checked = m == Models.ChangeViewMode.Tree, Radio = true },
+                    { IsChecked = m == Models.ChangeViewMode.Tree, IsRadio = true },
                 ];
             }, owner: mode);
             return mode;
@@ -239,7 +242,7 @@ namespace SourceGit.Views
             return items;
         }
 
-        private IReadOnlyList<Item> Children(Item item)
+        private IEnumerable<Item> Children(Item item)
         {
             if (item.Node is not { IsFolder: true } folder)
                 return null;
@@ -273,7 +276,7 @@ namespace SourceGit.Views
                 if (node.IsExpanded && _byNode.TryGetValue(node, out var item))
                     open.Add(item);
             }
-            _list.ExpandedItems = open;
+            _list.Expand(open);
         }
 
         /// <summary>The rows that show, in order: the top ones, and the
@@ -416,7 +419,7 @@ namespace SourceGit.Views
         {
             var row = new Mitsuamia.Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Xs) };
             var key = item.Key;
-            row.ContextMenuOnOpen = () => MenuFor(key);
+            row.ContextMenuBuilder = () => MenuFor(key);
 
             if (item.Change is { } change)
             {
@@ -425,35 +428,35 @@ namespace SourceGit.Views
                 if (change.IsConflicted)
                 {
                     tip += $" • {change.ConflictDesc}";
-                    row.Add(new Text(change.ConflictMarker) { Weight = FontWeight.Bold, Color = s_conflict });
+                    row.Add(new TextBlock(change.ConflictMarker) { FontWeight = FontWeight.Bold, TextColor = s_conflict });
                 }
                 row.ToolTip = tip;
 
                 if (item.Node != null)
                 {
-                    row.Add(new Text(item.Node.DisplayName) { MaxLines = 1 });
+                    row.Add(new TextBlock(item.Node.DisplayName) { MaxLines = 1 });
                 }
                 else if (_mode == Models.ChangeViewMode.Grid)
                 {
-                    row.Add(new Text(Path.GetFileName(change.Path)) { MaxLines = 1 });
+                    row.Add(new TextBlock(Path.GetFileName(change.Path)) { MaxLines = 1 });
                     var folder = Path.GetDirectoryName(change.Path);
                     if (!string.IsNullOrEmpty(folder))
-                        row.Add(new Text(folder) { MaxLines = 1, Color = Color.SecondaryLabel });
+                        row.Add(new TextBlock(folder) { MaxLines = 1, TextColor = SemanticColor.SecondaryLabel });
                 }
                 else
                 {
-                    row.Add(new Text(change.Path) { MaxLines = 1 });
+                    row.Add(new TextBlock(change.Path) { MaxLines = 1 });
                 }
             }
             else if (item.Node is { } folder)
             {
                 row.Add(FileIcons.Folder());
-                row.Add(new Text(folder.DisplayName) { MaxLines = 1 });
+                row.Add(new TextBlock(folder.DisplayName) { MaxLines = 1 });
                 row.ToolTip = folder.FullPath;
             }
             return row;
         }
 
-        private static readonly Color s_conflict = Color.Rgba(255, 140, 0);
+        private static readonly Color s_conflict = Color.FromRgb(255, 140, 0);
     }
 }

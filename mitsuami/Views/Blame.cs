@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 using Mitsuamia;
 
+using static SourceGit.Views.PaneGlyphs;
+
 namespace SourceGit.Views
 {
     /// <summary>
@@ -28,7 +30,7 @@ namespace SourceGit.Views
 
         public static void Show(ViewModels.Blame vm)
         {
-            var window = Shown = new Window(App.Text("Blame"), 1280, 720);
+            var window = Shown = new Window(App.Text("Blame"), new Size(1280, 720));
             window.Closed += () =>
             {
                 if (Shown == window)
@@ -40,7 +42,7 @@ namespace SourceGit.Views
             column.Add(new Separator());
             string sha = null;
             string file = null;
-            var line = new Text { Style = TextStyle.Caption, MaxLines = 1, Color = Color.SecondaryLabel };
+            var line = new TextBlock { TextStyle = TextStyle.Caption, MaxLines = 1, TextColor = SemanticColor.SecondaryLabel };
             line.Grow = 1;
             line.Shrink = 1;
             line.MinWidth = 0;
@@ -48,8 +50,8 @@ namespace SourceGit.Views
             var here = FooterButton("Blame This Commit", "Blame");
             go.IsEnabled = false;
             here.IsEnabled = false;
-            go.Click += () => vm.NavigateToCommit(file, sha, false);
-            here.Click += () => vm.NavigateToCommit(file, sha, true);
+            go.Clicked += () => vm.NavigateToCommit(file, sha, false);
+            here.Clicked += () => vm.NavigateToCommit(file, sha, true);
             void Picked(string name, string json)
             {
                 if (JsonNode.Parse(json) is not { } payload)
@@ -66,7 +68,7 @@ namespace SourceGit.Views
                         go.IsEnabled = true;
                         here.IsEnabled = true;
                         var message = vm.GetCommitMessage(picked);
-                        line.Value = $"{picked}  {message.Split('\n')[0]}";
+                        line.Text = $"{picked}  {message.Split('\n')[0]}";
                         line.ToolTip = message;
                         break;
                     case "blame_goto":
@@ -87,19 +89,23 @@ namespace SourceGit.Views
             window.Content = column;
         }
 
-        private static Button FooterButton(string text, string icon) => new(text)
+        private static Button FooterButton(string text, string icon)
         {
-            Icon = Icons.Get(icon, 12),
-            Style = ButtonStyle.Borderless,
-            ToolTip = text,
-        };
+            var button = new Button(text)
+            {
+                Style = ButtonStyle.Borderless,
+                ToolTip = text,
+            };
+            button.SetIcon(Icons.Get(icon, 12));
+            return button;
+        }
 
         private static Row Heading(ViewModels.Blame vm)
         {
             var heading = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            heading.Add(new Icon(Icons.Get("File")) { Size = 14 });
-            var text = new Text { Weight = FontWeight.Bold, Selectable = true };
-            Bind.OneWay(vm, nameof(vm.File), () => vm.File, f => text.Value = f ?? "", owner: text);
+            heading.Add(Glyph(Icons.Get("File"), 14));
+            var text = new TextBlock { FontWeight = FontWeight.Bold, IsSelectable = true };
+            Bind.OneWay(vm, nameof(vm.File), () => vm.File, f => text.Text = f ?? "", owner: text);
             heading.Add(text);
             return heading;
         }
@@ -109,11 +115,11 @@ namespace SourceGit.Views
         /// keeps it.</summary>
         private static Column Body(ViewModels.Blame vm, System.Action<string, string> picked)
         {
-            var body = new Column { AlignItems = Align.Stretch, Justify = Justify.Center };
+            var body = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center };
             body.Grow = 1;
             body.MinHeight = 0;
             CodeView code = null;
-            Node other = new Spinner();
+            Node other = new Spinner { IsRunning = true };
             body.Add(other);
             Bind.OneWay(vm, nameof(vm.Data), () => vm.Data, data =>
             {
@@ -126,8 +132,8 @@ namespace SourceGit.Views
                     code?.Node.Destroy();
                     code = null;
                     var column = new Column { AlignItems = Align.Center, Gap = Spacing.Md };
-                    column.Add(new Icon(Icons.Get("Error")) { Size = 64, Color = Color.SecondaryLabel });
-                    column.Add(new Text(App.Text("Blame.TypeNotSupported")) { Style = TextStyle.Title, Weight = FontWeight.Bold, Color = Color.SecondaryLabel });
+                    column.Add(Glyph(Icons.Get("Error"), 64, SemanticColor.SecondaryLabel));
+                    column.Add(new TextBlock(App.Text("Blame.TypeNotSupported")) { TextStyle = TextStyle.Title, FontWeight = FontWeight.Bold, TextColor = SemanticColor.SecondaryLabel });
                     other = column;
                     body.Add(other);
                     return;
@@ -146,36 +152,40 @@ namespace SourceGit.Views
         private static Row Options(ViewModels.Blame vm)
         {
             var row = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            var ignore = new Checkbox(App.Text("Blame.IgnoreWhitespace")) { IsChecked = vm.IgnoreWhitespace, ToolTip = "-w" };
-            ignore.Changed += on => vm.IgnoreWhitespace = on;
+            var ignore = new CheckBox(App.Text("Blame.IgnoreWhitespace")) { IsChecked = vm.IgnoreWhitespace, ToolTip = "-w" };
+            ignore.Toggled += on => vm.IgnoreWhitespace = on;
             ignore.Grow = 1;
             row.Add(ignore);
             var back = IconOnly("Back", "TriangleLeft");
-            back.Click += vm.Back;
+            back.Clicked += vm.Back;
             Bind.OneWay(vm, nameof(vm.CanBack), () => vm.CanBack, can => back.IsEnabled = can, owner: back);
             row.Add(back);
             var forward = IconOnly("Forward", "TriangleRight");
-            forward.Click += vm.Forward;
+            forward.Clicked += vm.Forward;
             Bind.OneWay(vm, nameof(vm.CanForward), () => vm.CanForward, can => forward.IsEnabled = can, owner: forward);
             row.Add(forward);
-            var revision = new Text { MaxLines = 1 };
+            var revision = new TextBlock { MaxLines = 1 };
             revision.Width = 520;
             Bind.OneWay(vm, nameof(vm.Revision), () => vm.Revision, commit =>
-                revision.Value = commit == null ? "" : $"{commit.SHA[..10]}  {commit.Subject}", owner: revision);
+                revision.Text = commit == null ? "" : $"{commit.SHA[..10]}  {commit.Subject}", owner: revision);
             row.Add(revision);
             var previous = IconOnly(App.Text("Blame.BlameOnPreviousRevision"), "GotoParent");
-            previous.Click += vm.GotoPrevRevision;
+            previous.Clicked += vm.GotoPrevRevision;
             Bind.OneWay(vm, nameof(vm.PrevRevision), () => vm.PrevRevision, commit => previous.IsEnabled = commit != null, owner: previous);
             row.Add(previous);
             return row;
         }
 
-        private static Button IconOnly(string text, string icon) => new(text)
+        private static Button IconOnly(string text, string icon)
         {
-            Icon = Icons.Get(icon, 12),
-            IconOnly = true,
-            Style = ButtonStyle.Borderless,
-            ToolTip = text,
-        };
+            var button = new Button(text)
+            {
+                IsIconOnly = true,
+                Style = ButtonStyle.Borderless,
+                ToolTip = text,
+            };
+            button.SetIcon(Icons.Get(icon, 12));
+            return button;
+        }
     }
 }

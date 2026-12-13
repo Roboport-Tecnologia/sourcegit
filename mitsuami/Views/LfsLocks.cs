@@ -18,48 +18,49 @@ namespace SourceGit.Views
         {
             var vm = new ViewModels.LFSLocks(repo, remote);
             var title = App.Text("GitLFS.Locks.Title");
-            var sheet = Shown = new Window(App.MainWindow, title, 600, 400);
+            var sheet = Shown = new Window(title, new Size(600, 400));
+            sheet.ShowModal(App.MainWindow);
             sheet.Closed += () => Shown = null;
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             column.Grow = 1;
-            column.Add(new Text(title) { Style = TextStyle.Headline });
+            column.Add(new TextBlock(title) { TextStyle = TextStyle.Headline });
 
-            var area = new Column { AlignItems = Align.Stretch, Justify = Justify.Center, Gap = Spacing.Lg };
+            var area = new Column { AlignItems = Align.Stretch, JustifyContent = Justify.Center, Gap = Spacing.Lg };
             area.Grow = 1;
             area.MinHeight = 0;
-            var list = new ListView<Models.LFSLock>(l => l.ID, l => Row(vm, l), itemAnimations: false)
+            var list = new ListView<Models.LFSLock>(l => Row(vm, l))
             {
-                Style = ListStyle.Framed,
-                EstimatedRowHeight = 28,
+                SelectionMode = SelectionMode.Single,
+                ListStyle = ListStyle.Framed,
             };
             list.Grow = 1;
             list.MinHeight = 0;
             area.Add(list);
-            var empty = new Icon(Icons.Get("Empty")) { Size = 48, Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+            var empty = Symbol("Empty", 48, SemanticColor.SecondaryLabel, alignSelf: Align.Center);
             area.Add(empty);
-            var none = new Text(App.Text("GitLFS.Locks.Empty")) { Color = Color.SecondaryLabel, AlignSelf = Align.Center };
+            var none = new TextBlock(App.Text("GitLFS.Locks.Empty")) { TextColor = SemanticColor.SecondaryLabel, AlignSelf = Align.Center };
             area.Add(none);
-            var spinner = new Spinner { AlignSelf = Align.Center };
+            var spinner = new Spinner { IsRunning = true, AlignSelf = Align.Center };
             area.Add(spinner);
             column.Add(area);
             void Refresh()
             {
                 var locks = vm.VisibleLocks ?? [];
                 list.Items = locks;
-                spinner.IsVisible = vm.IsLoading;
-                list.IsVisible = !vm.IsLoading && locks.Count > 0;
-                empty.IsVisible = none.IsVisible = !vm.IsLoading && locks.Count == 0;
+                spinner.IsHidden = !vm.IsLoading;
+                list.IsHidden = vm.IsLoading || locks.Count == 0;
+                empty.IsHidden = none.IsHidden = vm.IsLoading || locks.Count > 0;
             }
             Bind.OneWay(vm, nameof(vm.VisibleLocks), () => vm.VisibleLocks, _ => Refresh(), owner: area);
             Bind.OneWay(vm, nameof(vm.IsLoading), () => vm.IsLoading, _ => Refresh(), owner: area);
 
             var buttons = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            var mine = new Checkbox(App.Text("GitLFS.Locks.OnlyMine"));
-            Bind.Checked(mine, vm, nameof(vm.ShowOnlyMyLocks), () => vm.ShowOnlyMyLocks, v => vm.ShowOnlyMyLocks = v);
+            var mine = new CheckBox(App.Text("GitLFS.Locks.OnlyMine"));
+            mine.Bind(CheckBox.IsCheckedProperty, vm, () => vm.ShowOnlyMyLocks, v => vm.ShowOnlyMyLocks = v);
             buttons.Add(mine);
             var unlockAll = new Button(App.Text("GitLFS.Locks.UnlockAllMyLocks"));
-            unlockAll.Click += async () =>
+            unlockAll.Clicked += async () =>
             {
                 if (await App.AskConfirmAsync(App.Text("GitLFS.Locks.UnlockAllMyLocks.Confirm")))
                     await vm.UnlockAllMyLocksAsync();
@@ -72,7 +73,7 @@ namespace SourceGit.Views
             gap.Grow = 1;
             buttons.Add(gap);
             var close = new Button(Popups.ButtonText("Close")) { Role = ButtonRole.Default };
-            close.Click += sheet.Destroy;
+            close.Clicked += sheet.Close;
             buttons.Add(close);
             column.Add(buttons);
             sheet.Content = column;
@@ -84,34 +85,48 @@ namespace SourceGit.Views
         {
             var row = new Row { AlignItems = Align.Center, Gap = Metrics.RowGap, Padding = Metrics.ListRow(Spacing.Xs, Spacing.Xs) };
             row.Add(FileIcons.File(lfsLock.Path));
-            var path = new Text(lfsLock.Path) { MaxLines = 1 };
+            var path = new TextBlock(lfsLock.Path) { MaxLines = 1 };
             path.Grow = 1;
             path.Shrink = 1;
             path.MinWidth = 0;
             row.Add(path);
-            row.Add(new Text(lfsLock.Owner?.Name ?? "") { Color = Color.SecondaryLabel, MaxLines = 1 });
+            row.Add(new TextBlock(lfsLock.Owner?.Name ?? "") { TextColor = SemanticColor.SecondaryLabel, MaxLines = 1 });
             var unlock = new Button(App.Text("GitLFS.Locks.Unlock"))
             {
-                Icon = Icons.Get("Unlock", 14),
-                IconOnly = true,
+                IsIconOnly = true,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("GitLFS.Locks.Unlock"),
             };
-            unlock.Click += () => _ = vm.UnlockAsync(lfsLock, false);
+            unlock.SetIcon(Icons.Get("Unlock", 14));
+            unlock.Clicked += () => _ = vm.UnlockAsync(lfsLock, false);
             var force = new Button(App.Text("GitLFS.Locks.UnlockForce"))
             {
-                Icon = Icons.Get("Unlock", 14),
-                IconOnly = true,
-                IconColor = Color.Error,
+                IsIconOnly = true,
+                TextColor = SemanticColor.Error,
                 Style = ButtonStyle.Borderless,
                 ToolTip = App.Text("GitLFS.Locks.UnlockForce"),
             };
-            force.Click += () => _ = vm.UnlockAsync(lfsLock, true);
+            force.SetIcon(Icons.Get("Unlock", 14));
+            force.Clicked += () => _ = vm.UnlockAsync(lfsLock, true);
             var unlocks = new Row { AlignItems = Align.Center, Gap = Metrics.ButtonGap };
             unlocks.Add(unlock);
             unlocks.Add(force);
             row.Add(unlocks);
             return row;
+        }
+
+        /// <summary>One of upstream's icons on its own, <paramref name="size"/>
+        /// points, in <paramref name="color"/> where given.</summary>
+        private static SymbolIcon Symbol(string key, double size, Color? color = null, string toolTip = null, Align alignSelf = Align.Auto)
+        {
+            var icon = Icons.Symbol(key);
+            icon.IconSize = size;
+            if (color is { } c)
+                icon.TextColor = c;
+            if (toolTip != null)
+                icon.ToolTip = toolTip;
+            icon.AlignSelf = alignSelf;
+            return icon;
         }
     }
 }

@@ -31,7 +31,7 @@ namespace SourceGit.Views
             var tools = Native.OS.ExternalTools;
             if (tools.Count > 0)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 foreach (var tool in tools)
                 {
                     var options = tool.MakeLaunchOptions(path);
@@ -50,7 +50,7 @@ namespace SourceGit.Views
                         each.Add(new MenuItem(option.Title, () => tool.Launch(option.Args)));
                     if (tool.SupportOpenFolder)
                     {
-                        each.Add(MenuSeparator.Instance);
+                        each.Add(new MenuSeparator());
                         each.Add(new MenuItem(App.Text("Repository.OpenAsFolder"), () => tool.Launch(path.Quoted())));
                     }
                     menu.Add(new Submenu(title, each));
@@ -65,7 +65,7 @@ namespace SourceGit.Views
             }
             if (visits.Count > 0)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.AddRange(visits);
             }
             return menu;
@@ -100,7 +100,7 @@ namespace SourceGit.Views
             var type = current != null ? repo.GetGitFlowType(current) : Models.GitFlowBranchType.None;
             if (type != Models.GitFlowBranchType.None)
             {
-                menu.Add(MenuSeparator.Instance);
+                menu.Add(new MenuSeparator());
                 menu.Add(new MenuItem(App.Text("GitFlow.Finish", current.Name), () =>
                 {
                     if (repo.CanCreatePopup())
@@ -133,17 +133,17 @@ namespace SourceGit.Views
                     if (repo.CanCreatePopup())
                         repo.ShowPopup(new ViewModels.LFSTrackCustomPattern(repo));
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 Sync(repo, "GitLFS.Fetch", remotes, () => new ViewModels.LFSFetch(repo)),
                 Sync(repo, "GitLFS.Pull", remotes, () => new ViewModels.LFSPull(repo)),
                 Sync(repo, "GitLFS.Push", remotes, () => new ViewModels.LFSPush(repo)),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("GitLFS.Prune"), async () =>
                 {
                     if (repo.CanCreatePopup())
                         await repo.ShowAndStartPopupAsync(new ViewModels.LFSPrune(repo));
                 }),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
             };
             // Upstream's locks window, for the one remote or each of them.
             var locks = App.Text("GitLFS.Locks");
@@ -163,7 +163,7 @@ namespace SourceGit.Views
             }
             else
             {
-                menu.Add(new MenuItem(locks, () => { }) { Enabled = false });
+                menu.Add(new MenuItem(locks, () => { }) { IsEnabled = false });
             }
             return menu;
         }
@@ -179,7 +179,7 @@ namespace SourceGit.Views
                 else
                     repo.ShowPopup(popup());
             })
-            { Enabled = remotes };
+            { IsEnabled = remotes };
 
         /// <summary>Upstream's <c>OpenCustomActionMenu</c>: the actions for
         /// the repository, the global ones marked as the history's are; a
@@ -188,7 +188,7 @@ namespace SourceGit.Views
         {
             var actions = repo.GetCustomActions(Models.CustomActionScope.Repository);
             if (actions.Count == 0)
-                return [new MenuItem(App.Text("Repository.CustomActions.Empty"), () => { }) { Enabled = false }];
+                return [new MenuItem(App.Text("Repository.CustomActions.Empty"), () => { }) { IsEnabled = false }];
             var menu = new List<MenuEntry>();
             foreach (var (action, label) in actions)
             {

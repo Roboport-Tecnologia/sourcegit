@@ -15,7 +15,7 @@ namespace SourceGit
         private static bool Mac => OperatingSystem.IsMacOS();
 
         /// <summary>Around a sheet's or a window's content.</summary>
-        public static Thickness Panel => Spacing.Lg;
+        public static Edges Panel => Spacing.Lg;
 
         /// <summary>Between the sections of a sheet or a window.</summary>
         public static Length PanelGap => Spacing.Md;
@@ -47,7 +47,7 @@ namespace SourceGit
 
         /// <summary>A list row's padding: <see cref="RowInset"/> above and
         /// below, and its own at the sides.</summary>
-        public static Thickness ListRow(Spacing start = Spacing.None, Spacing end = Spacing.None) =>
+        public static Edges ListRow(Spacing start = Spacing.None, Spacing end = Spacing.None) =>
             new(RowInset, end, RowInset, start);
 
         /// <summary>Above and below a row with a button that shows while
@@ -60,7 +60,7 @@ namespace SourceGit
 
         /// <summary>As <see cref="ListRow"/>, with <see cref="HoverRowInset"/>
         /// above and below.</summary>
-        public static Thickness HoverRow(Spacing start = Spacing.None, Spacing end = Spacing.None) =>
+        public static Edges HoverRow(Spacing start = Spacing.None, Spacing end = Spacing.None) =>
             new(HoverRowInset, end, HoverRowInset, start);
 
         /// <summary>Between what's in a list's row: its icon, its text.</summary>
@@ -68,12 +68,12 @@ namespace SourceGit
 
         /// <summary>A bar over a list, or over a page (bisecting, an
         /// operation in progress).</summary>
-        public static Thickness Bar => new(Spacing.Xs, Spacing.Sm);
+        public static Edges Bar => new(Spacing.Xs, Spacing.Sm);
 
         /// <summary>The toolbar bands at the top of the windows. On macOS
         /// the borderless buttons' icons sat close to the band's bottom
         /// line, so there they have more room under them.</summary>
-        public static Thickness Band => Mac
+        public static Edges Band => Mac
             ? new(Spacing.Xs, Spacing.Sm, Spacing.Md, Spacing.Sm)
             : new(Spacing.Xs, Spacing.Sm);
 
@@ -96,7 +96,7 @@ namespace SourceGit
             if (!Mac)
                 return;
             for (var i = 0; i < row.Children.Count - 1; i++)
-                row.Children[i].Margin = new Thickness(Spacing.None, ToolbarGap, Spacing.None, Spacing.None);
+                row.Children[i].Margin = new Edges(Spacing.None, ToolbarGap, Spacing.None, Spacing.None);
         }
     }
 }

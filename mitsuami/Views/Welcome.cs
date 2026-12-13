@@ -34,7 +34,7 @@ namespace SourceGit.Views
             page.Add(body);
 
             // Folders dropped elsewhere in the list go at its top.
-            middle.FileDrop = Drops;
+            AcceptDrops(middle);
             middle.FilesDropped += paths => _ = AddDropped(vm, paths, null);
 
             var search = new SearchInput { Placeholder = App.Text("Welcome.Search") };
@@ -50,47 +50,46 @@ namespace SourceGit.Views
             // this); onto the tree's empty part, at the top, as upstream's.
             // Rows just show, as upstream's do: WinUI's list slid and faded
             // them all in again on each move, expand and search.
-            var list = new TreeView<ViewModels.RepositoryNode>(node => node.Id,
-                node => node.IsRepository ? null : node.SubNodes.Where(n => n.IsVisible).ToList(), node => Row(vm, node),
-                moves: RowMoves.OntoRows | RowMoves.BetweenRows, itemAnimations: false)
+            // Rows are kept per node: the preferences keep the same nodes.
+            var list = new TreeView<ViewModels.RepositoryNode>(node => Row(vm, node),
+                node => node.IsRepository ? null : node.SubNodes.Where(n => n.IsVisible).ToList(),
+                RowMoveFlags.OntoRows | RowMoveFlags.BetweenRows)
             {
-                EstimatedRowHeight = 30,
+                SelectionMode = SelectionMode.Single,
             };
             list.Grow = 1;
             void Show()
             {
                 var roots = ViewModels.Preferences.Instance.RepositoryNodes.Where(n => n.IsVisible).ToList();
                 list.Roots = roots;
-                list.ExpandedItems = Groups(roots).Where(n => n.IsExpanded).ToList();
+                list.Expand(Groups(roots).Where(n => n.IsExpanded));
             }
             Show();
             NotifyCollectionChangedEventHandler rows = (_, _) => Show();
             vm.Rows.CollectionChanged += rows;
-            list.Forgotten += () => vm.Rows.CollectionChanged -= rows;
-            // The user opened or closed groups: upstream's toggle remembers
-            // them, and makes its rows again.
-            list.ExpandedChanged += open =>
+            list.Destroyed += () => vm.Rows.CollectionChanged -= rows;
+            // The user opened or closed a group: upstream's toggle remembers
+            // it, and makes its rows again.
+            list.ExpandedChanged += (node, open) =>
             {
-                var now = open.ToHashSet();
-                var changed = Groups(ViewModels.Preferences.Instance.RepositoryNodes).Where(n => n.IsExpanded != now.Contains(n)).ToList();
-                foreach (var node in changed)
+                if (node.IsExpanded != open)
                     vm.ToggleNodeIsExpanded(node);
             };
             // A repository opens in a tab, a group opens or closes, as
             // upstream's double-click does.
-            list.Activated += node =>
+            list.ItemActivated += node =>
             {
                 if (node.IsRepository)
                     node.Open();
                 else
                     vm.ToggleNodeIsExpanded(node);
             };
-            list.Moved += (nodes, drop) =>
+            list.ItemsMoved += (nodes, drop, item) =>
             {
-                var to = drop.Kind switch
+                var to = drop switch
                 {
-                    RowDropKind.On => drop.Item,
-                    RowDropKind.Before => vm.FindParentGroup(drop.Item),
+                    RowDrop.OntoRow => item,
+                    RowDrop.BeforeRow => vm.FindParentGroup(item),
                     _ => null,
                 };
                 foreach (var node in nodes)
@@ -139,7 +138,7 @@ namespace SourceGit.Views
             // title bar and the content in one colour; its hard edge (26.1)
             // sets the band apart, as GTK's and WinUI's shades do.
             // Spaced as the repository's toolbar band.
-            var band = new Row { Justify = Justify.SpaceBetween, AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Band, IsHeader = true, HeaderEdge = HeaderEdge.Hard };
+            var band = new Row { JustifyContent = Justify.SpaceBetween, AlignItems = Align.Center, Gap = Spacing.Sm, Padding = Metrics.Band, IsHeader = true, HeaderEdge = HeaderEdge.Hard };
             // Its height stays when the page below is taller than the
             // window (a long list in the sidebar) and shrinks to fit.
             band.Shrink = 0;
@@ -156,7 +155,7 @@ namespace SourceGit.Views
             var check = Add(end, Icons.Get("Eye", 14), "Welcome.ToggleStatusCheck",
                 () => pref.CheckRepositoryStatusOnWelcome = !pref.CheckRepositoryStatusOnWelcome);
             Bind.OneWay(pref, nameof(pref.CheckRepositoryStatusOnWelcome), () => pref.CheckRepositoryStatusOnWelcome,
-                on => check.Icon = Icons.Get(on ? "Eye" : "EyeClose", 14), owner: band);
+                on => check.SetIcon(Icons.Get(on ? "Eye" : "EyeClose", 14)), owner: band);
             Add(end, Icons.Get("Folder.Add", 14, 1), "Welcome.AddRootFolder", vm.AddRootNode);
             Add(end, Icons.Get("Scan", 14), "Welcome.ScanDefaultCloneDir", vm.ScanDefaultCloneDir);
             Metrics.SpaceToolbar(start);
@@ -167,12 +166,12 @@ namespace SourceGit.Views
             {
                 var button = new Button(App.Text(text))
                 {
-                    Icon = icon,
-                    IconOnly = true,
+                    IsIconOnly = true,
                     Style = ButtonStyle.Borderless,
                     ToolTip = App.Text(text),
                 };
-                button.Click += command;
+                button.SetIcon(icon);
+                button.Clicked += command;
                 group.Add(button);
                 return button;
             }
@@ -190,38 +189,42 @@ namespace SourceGit.Views
             var row = new Row { AlignItems = Align.Center, Padding = Metrics.ListRow(Spacing.None, Spacing.Sm) };
             row.ContextMenu = Menu(node);
             // Folders dropped on a group go in it; on a repository, in its group.
-            row.FileDrop = Drops;
+            AcceptDrops(row);
             row.FilesDropped += paths => _ = AddDropped(vm, paths, node.IsRepository ? vm.FindParentGroup(node) : node);
 
             var mark = Slot(18);
             if (node.IsRepository)
             {
-                var bookmark = new Icon(Icons.Get("Bookmark")) { Size = 12 };
+                var bookmark = Icons.Symbol("Bookmark");
+                bookmark.IconSize = 12;
                 Bind.OneWay(node, nameof(node.Bookmark), () => node.Bookmark,
-                    b => bookmark.Color = BookmarkColor(b), owner: row);
+                    b => bookmark.TextColor = BookmarkColor(b), owner: row);
                 mark.Add(bookmark);
             }
             else
             {
-                var folder = new Icon(Icons.Get("Folder")) { Size = 14 };
+                var folder = Icons.Symbol("Folder");
+                folder.IconSize = 14;
                 mark.Add(folder);
             }
             row.Add(mark);
 
-            var name = new Text();
-            Bind.OneWay(node, nameof(node.Name), () => node.Name, v => name.Value = v, owner: row);
+            var name = new TextBlock();
+            Bind.OneWay(node, nameof(node.Name), () => node.Name, v => name.Text = v ?? "", owner: row);
             row.Add(name);
 
             if (node.IsRepository && node.IsInvalid)
             {
-                var gone = new Icon(Icons.Get("Error")) { Size = 12, Color = Color.Rgba(255, 165, 0) };
-                gone.Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
+                var gone = Icons.Symbol("Error");
+                gone.IconSize = 12;
+                gone.TextColor = Color.FromRgb(255, 165, 0);
+                gone.Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
                 row.Add(gone);
             }
             else if (node.IsRepository)
             {
-                var path = new Text($"({node.Id})") { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
-                path.Margin = new Thickness(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
+                var path = new TextBlock($"({node.Id})") { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
+                path.Margin = new Edges(Spacing.None, Spacing.None, Spacing.None, Spacing.Xs);
                 row.Add(path);
             }
 
@@ -239,7 +242,7 @@ namespace SourceGit.Views
 
             static Mitsuamia.Row Slot(float width)
             {
-                var slot = new Mitsuamia.Row { AlignItems = Align.Center, Justify = Justify.Center };
+                var slot = new Mitsuamia.Row { AlignItems = Align.Center, JustifyContent = Justify.Center };
                 slot.Width = width;
                 slot.Shrink = 0;
                 return slot;
@@ -258,8 +261,8 @@ namespace SourceGit.Views
             {
                 var entries = new List<MenuEntry>();
                 if (node.SubNodes.Count > 0)
-                    entries.AddRange([new MenuItem(App.Text("Welcome.OpenAllInNode"), node.Open), refresh, MenuSeparator.Instance]);
-                entries.AddRange([new MenuItem(App.Text("Welcome.AddSubFolder"), node.AddSubFolder), edit, move, MenuSeparator.Instance, delete]);
+                    entries.AddRange([new MenuItem(App.Text("Welcome.OpenAllInNode"), node.Open), refresh, new MenuSeparator()]);
+                entries.AddRange([new MenuItem(App.Text("Welcome.AddSubFolder"), node.AddSubFolder), edit, move, new MenuSeparator(), delete]);
                 return [.. entries];
             }
             if (!System.IO.Directory.Exists(node.Id))
@@ -268,19 +271,20 @@ namespace SourceGit.Views
             [
                 new MenuItem(App.Text("Welcome.OpenOrInit"), node.Open),
                 refresh,
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 new MenuItem(App.Text("Repository.Explore"), node.OpenInFileManager),
                 new MenuItem(App.Text("Repository.Terminal"), node.OpenTerminal),
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 edit,
                 move,
-                MenuSeparator.Instance,
+                new MenuSeparator(),
                 delete,
             ];
         }
 
         /// <summary>Upstream takes dropped folders, and files' folders.</summary>
-        private static readonly FileDrop Drops = new(Folders: true);
+        private static void AcceptDrops(Mitsuamia.Container container) =>
+            container.AcceptFiles(FileDropFlags.Folders | FileDropFlags.AnyFile);
 
         /// <summary>
         /// Upstream's drop: each folder's repository, added under
@@ -320,15 +324,16 @@ namespace SourceGit.Views
                 vm.Refresh();
         }
 
-        /// <summary>Upstream's badges: local changes, ahead and behind, and
-        /// the branch beside its icon.</summary>
         /// <summary>Upstream's mark of a repository with local changes: an
         /// 8-point grey dot.</summary>
-        private sealed class ChangesDot() : DrawnWidget("WelcomeChangesDot", 8, 8)
-        {
-            protected override void Draw(Canvas canvas) => canvas.FillEllipse(0, 0, 8, 8, Color.Rgba(128, 128, 128));
-        }
+        private static DrawnView ChangesDot() =>
+            new(new Size(8, 8), (canvas, size) => canvas.FillEllipse(new Rect(0, 0, size.Width, size.Height), Color.FromRgb(128, 128, 128)))
+            {
+                DebugName = "WelcomeChangesDot",
+            };
 
+        /// <summary>Upstream's badges: local changes, ahead and behind, and
+        /// the branch beside its icon.</summary>
         private static void ShowStatus(Container status, Models.RepositoryStatus s)
         {
             foreach (var child in status.Children.ToArray())
@@ -337,23 +342,25 @@ namespace SourceGit.Views
                 return;
 
             if (s.HasLocalChanges)
-                status.Add(new ChangesDot());
+                status.Add(ChangesDot());
             if (s.IsTrackingStatusVisible)
-                status.Add(new Text(s.TrackingDescription) { Style = TextStyle.Monospace });
+                status.Add(new TextBlock(s.TrackingDescription) { TextStyle = TextStyle.Monospace });
             var branch = new Row { Gap = Spacing.Xs, AlignItems = Align.Center };
-            branch.Add(new Icon(Icons.Get("Branch")) { Size = 12 });
-            branch.Add(new Text(s.CurrentBranch) { Style = TextStyle.Caption });
+            var icon = Icons.Symbol("Branch");
+            icon.IconSize = 12;
+            branch.Add(icon);
+            branch.Add(new TextBlock(s.CurrentBranch ?? "") { TextStyle = TextStyle.Caption });
             status.Add(branch);
         }
 
         /// <summary>Upstream's bookmark colours, or the text's for none.</summary>
         public static Color BookmarkColor(int bookmark) =>
-            Models.Bookmarks.Get(bookmark) is Avalonia.Media.ISolidColorBrush { Color: var c } ? Color.Rgba(c.R, c.G, c.B, c.A) : Color.Label;
+            Models.Bookmarks.Get(bookmark) is Avalonia.Media.ISolidColorBrush { Color: var c } ? Color.FromRgb(c.R, c.G, c.B, c.A) : SemanticColor.Label;
 
         // Upstream's tree expander: a 9-point triangle, turned down when open,
         // in a button's 16-point icon.
-        internal static readonly VectorIcon s_closed = new("M4 0L8 4L4 8Z", new ViewBox(-3.11f, -3.11f, 14.22f, 14.22f));
-        internal static readonly VectorIcon s_open = new("M8 4L4 8L0 4Z", new ViewBox(-3.11f, -3.11f, 14.22f, 14.22f));
+        internal static readonly VectorIcon s_closed = new("M4 0L8 4L4 8Z", new Rect(-3.11f, -3.11f, 14.22f, 14.22f));
+        internal static readonly VectorIcon s_open = new("M8 4L4 8L0 4Z", new Rect(-3.11f, -3.11f, 14.22f, 14.22f));
 
     }
 }

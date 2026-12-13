@@ -43,7 +43,7 @@ namespace SourceGit.Views
                     title = App.Text("SetPushUrl");
                     return sheet => Rows(
                         (App.Text("SetPushUrl.Remote"), IconLabel("Remote", vm.Remote.Name)),
-                        (App.Text("SetPushUrl.URL"), new Text(vm.Remote.URL) { MaxLines = 1, Selectable = true }),
+                        (App.Text("SetPushUrl.URL"), new TextBlock(vm.Remote.URL) { MaxLines = 1, IsSelectable = true }),
                         (App.Text("SetPushUrl.PushURL"), UrlField(sheet, vm, nameof(vm.PushURL), () => vm.PushURL, v => vm.PushURL = v, "")));
                 case ViewModels.DeleteRemote vm:
                     title = App.Text("DeleteRemote");
@@ -104,7 +104,7 @@ namespace SourceGit.Views
             var form = Rows((App.Text("EditBranchDescription.Target"), IconLabel("Branch", vm.Target.FriendlyName)));
             var text = new TextArea { AccessibleName = App.Text("EditBranchDescription") };
             text.Height = 120;
-            Bind.Value(text, vm, nameof(vm.Description), () => vm.Description, v => vm.Description = v);
+            text.Bind(TextArea.TextProperty, vm, () => vm.Description ?? "", v => vm.Description = v);
             form.Add(text);
             return form;
         }
@@ -142,9 +142,9 @@ namespace SourceGit.Views
         /// local branch.</summary>
         private static Node FetchIntoForm(ViewModels.FetchInto vm)
         {
-            var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center, Justify = Justify.Center };
+            var row = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center, JustifyContent = Justify.Center };
             row.Add(IconLabel("Branch", vm.Upstream.FriendlyName));
-            row.Add(new Text("→"));
+            row.Add(new TextBlock("→"));
             row.Add(IconLabel("Branch", vm.Local.Name));
             return row;
         }
@@ -156,10 +156,10 @@ namespace SourceGit.Views
                 (App.Text("Remote.URL"), UrlField(sheet, vm, nameof(vm.Url), () => vm.Url, v => vm.Url = v, App.Text("Remote.URL.Placeholder"))));
             var key = Field(App.Text("SSHKey"), FileField(sheet, vm, nameof(vm.SSHKey), () => vm.SSHKey, v => vm.SSHKey = v,
                 App.Text("SSHKey.Placeholder")));
-            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, v => key.IsVisible = v, owner: key);
+            Bind.OneWay(vm, nameof(vm.UseSSH), () => vm.UseSSH, v => key.IsHidden = !v, owner: key);
             form.Add(key);
             var reset = Field("", Check(vm, nameof(vm.ResetPushURL), App.Text("Remote.ResetPushURL"), () => vm.ResetPushURL, v => vm.ResetPushURL = v));
-            Bind.OneWay(vm, nameof(vm.IsResetPushURLVisible), () => vm.IsResetPushURLVisible, v => reset.IsVisible = v, owner: reset);
+            Bind.OneWay(vm, nameof(vm.IsResetPushURLVisible), () => vm.IsResetPushURLVisible, v => reset.IsHidden = !v, owner: reset);
             form.Add(reset);
             return form;
         }
@@ -192,7 +192,7 @@ namespace SourceGit.Views
             if (!vm.HasPreSelectedSubmodule)
                 form.Add(Field("", Check(vm, nameof(vm.UpdateAll), App.Text("UpdateSubmodules.All"), () => vm.UpdateAll, v => vm.UpdateAll = v)));
             var init = Field("", Check(vm, nameof(vm.EnableInit), App.Text("UpdateSubmodules.Init"), () => vm.EnableInit, v => vm.EnableInit = v, "--init"));
-            Bind.OneWay(vm, nameof(vm.IsEnableInitVisible), () => vm.IsEnableInitVisible, v => init.IsVisible = v, owner: init);
+            Bind.OneWay(vm, nameof(vm.IsEnableInitVisible), () => vm.IsEnableInitVisible, v => init.IsHidden = !v, owner: init);
             form.Add(init);
             form.Add(Field("", Check(vm, nameof(vm.EnableRemote), App.Text("UpdateSubmodules.UpdateToRemoteTrackingBranch"),
                 () => vm.EnableRemote, v => vm.EnableRemote = v, "--remote")));
@@ -206,12 +206,12 @@ namespace SourceGit.Views
         private static Node RemoveWorktreeForm(ViewModels.RemoveWorktree vm)
         {
             var target = new Row { Gap = Metrics.IconGap, AlignItems = Align.Center };
-            target.Add(new Icon(Icons.Get("Worktree")) { Size = 12 });
+            target.Add(new SymbolIcon { IconSize = 12 }.With(Icons.Get("Worktree")));
             // The path gives way, not the name.
-            var name = new Text(vm.Target.Name) { MaxLines = 1 };
+            var name = new TextBlock(vm.Target.Name) { MaxLines = 1 };
             name.Shrink = 0;
             target.Add(name);
-            var path = new Text(vm.Target.FullPath) { MaxLines = 1, Color = Color.SecondaryLabel };
+            var path = new TextBlock(vm.Target.FullPath) { MaxLines = 1, TextColor = SemanticColor.SecondaryLabel };
             path.Shrink = 1;
             target.Add(path);
             return Rows(
@@ -220,7 +220,7 @@ namespace SourceGit.Views
         }
 
         /// <summary>Upstream's italic tip in the secondary colour.</summary>
-        private static Text Note(string text) => new(text) { Style = TextStyle.Caption, Color = Color.SecondaryLabel };
+        private static TextBlock Note(string text) => new(text) { TextStyle = TextStyle.Caption, TextColor = SemanticColor.SecondaryLabel };
 
         /// <summary>
         /// A repository URL, with upstream's <c>RemoteProtocolSwitcher</c>
@@ -240,7 +240,7 @@ namespace SourceGit.Views
             Bind.OneWay(vm, property, get, url =>
             {
                 var choices = Protocols(url ?? "", out var active);
-                protocol.IsVisible = choices.Count > 0;
+                protocol.IsHidden = choices.Count == 0;
                 protocol.Label = active;
                 protocol.Menu = choices.Select(c => (MenuEntry)new MenuItem(c, () => set(c))).ToList();
             }, owner: protocol);
@@ -265,5 +265,22 @@ namespace SourceGit.Views
         }
 
         private static readonly Regex s_ssh = new(@"^git@([\w\.\-]+):(.+)$");
+    }
+
+    /// <summary>An icon set where an initializer's <c>Icon =</c> was: the
+    /// vector icons are set by a call now.</summary>
+    file static class IconInit
+    {
+        public static T With<T>(this T node, VectorIcon icon) where T : Node
+        {
+            switch (node)
+            {
+                case Button b: b.SetIcon(icon); break;
+                case ToggleButton t: t.SetIcon(icon); break;
+                case MenuButton m: m.SetIcon(icon); break;
+                case SymbolIcon s: s.SetIcon(icon); break;
+            }
+            return node;
+        }
     }
 }

@@ -44,18 +44,18 @@ namespace SourceGit.Views
                     var message = $"{App.Text("SelfUpdate.Available")}{version.Name}\n"
                         + $"{App.Text("SelfUpdate.CurrentVersion")}{version.CurrentVersionStr}\n"
                         + $"{App.Text("SelfUpdate.ReleaseDate")}{version.ReleaseDateStr}\n\n{version.Body}";
-                    var buttons = new[] { App.Text("SelfUpdate.GotoDownload"), App.Text("SelfUpdate.IgnoreThisVersion"), Popups.ButtonText("Cancel") };
-                    var chosen = await Dialogs.Alert(App.MainWindow, title, message, buttons);
+                    AlertButton[] buttons = [App.Text("SelfUpdate.GotoDownload"), App.Text("SelfUpdate.IgnoreThisVersion"), Popups.ButtonText("Cancel")];
+                    var chosen = await Dialogs.AlertAsync(title, message, AlertStyle.Info, buttons, App.MainWindow);
                     if (chosen == 0)
                         Native.OS.OpenBrowser("https://github.com/sourcegit-org/sourcegit/releases/latest");
                     else if (chosen == 1)
                         ViewModels.Preferences.Instance.IgnoreUpdateTag = version.TagName;
                     break;
                 case Models.SelfUpdateFailed failed:
-                    await Dialogs.Alert(App.MainWindow, App.Text("SelfUpdate.Error"), failed.Reason, [Popups.ButtonText("Sure")], AlertStyle.Warning);
+                    await Dialogs.AlertAsync(App.Text("SelfUpdate.Error"), failed.Reason, AlertStyle.Warning, [Popups.ButtonText("Sure")], App.MainWindow);
                     break;
                 default:
-                    await Dialogs.Alert(App.MainWindow, title, App.Text("SelfUpdate.UpToDate"), [Popups.ButtonText("Sure")]);
+                    await Dialogs.AlertAsync(title, App.Text("SelfUpdate.UpToDate"), AlertStyle.Info, [Popups.ButtonText("Sure")], App.MainWindow);
                     break;
             }
         }

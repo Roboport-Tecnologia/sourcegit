@@ -49,12 +49,16 @@ namespace SourceGit.Views
             var done = new TaskCompletionSource();
             var error = notification.IsError;
             var title = Popups.ButtonText(error ? "Launcher.Error" : "Launcher.Info");
-            var sheet = Shown = new Window(owner, title, 560);
+            var sheet = Shown = new Window(title, new Size(560, 0), WindowSizing.FollowContentHeight);
+            sheet.ShowModal(owner);
 
             var column = new Column { Padding = Metrics.Panel, Gap = Metrics.PanelGap, AlignItems = Align.Stretch };
             var header = new Row { AlignItems = Align.Center, Gap = Spacing.Sm };
-            header.Add(new Icon(Icons.Get(error ? "Error" : "Info")) { Size = 14, Color = error ? Color.Error : Color.Success });
-            var heading = new Text(title) { Style = TextStyle.Headline };
+            var icon = Icons.Symbol(error ? "Error" : "Info");
+            icon.IconSize = 14;
+            icon.TextColor = error ? SemanticColor.Error : SemanticColor.Success;
+            header.Add(icon);
+            var heading = new TextBlock(title) { TextStyle = TextStyle.Headline };
             heading.Grow = 1;
             header.Add(heading);
             var message = notification.Message.Trim();
@@ -63,10 +67,10 @@ namespace SourceGit.Views
 
             var scroll = new ScrollView();
             scroll.MaxHeight = 360;
-            scroll.Content.Add(new Text(message) { Style = TextStyle.Monospace, Selectable = true });
+            scroll.Content.Add(new TextBlock(message) { TextStyle = TextStyle.Monospace, IsSelectable = true });
             column.Add(scroll);
 
-            var buttons = new Row { Justify = Justify.End, Gap = Metrics.DialogButtonGap };
+            var buttons = new Row { JustifyContent = Justify.End, Gap = Metrics.DialogButtonGap };
             var sure = new Button(Popups.ButtonText("Sure")) { Role = ButtonRole.Default };
             buttons.Add(sure);
             column.Add(buttons);
@@ -78,9 +82,9 @@ namespace SourceGit.Views
                     return;
                 done.SetResult();
                 Shown = null;
-                sheet.Destroy();
+                sheet.Close();
             }
-            sure.Click += Close;
+            sure.Clicked += Close;
             sheet.Closed += Close;
             return done.Task;
         }
