@@ -2,7 +2,7 @@
 local blame = require("sourcegit-blame")
 local expect = btv.test.expect
 
-local dir = debug.getinfo(1, "S").source:match("^@(.*)/test/[^/]+$")
+local dir = debug.getinfo(1, "S").source:match("^@(.*)[/\\]test[/\\][^/\\]+$")
 local fixture = dir .. "/../../../../../fixtures/blame-sample.json"
 
 local function spec_of()

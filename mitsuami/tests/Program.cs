@@ -24,6 +24,14 @@ namespace SourceGit.Tests
             File.WriteAllText(Path.Combine(home, "gitconfig"), "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n");
 
             Native.OS.SetupBasicDirectories();
+            // Windows takes them from the known folder (%APPDATA%), which no variable moves.
+            if (OperatingSystem.IsWindows())
+            {
+                Native.OS.BasicDirectories.ConfigDir = Path.Combine(home, "config");
+                Native.OS.BasicDirectories.CacheDir = Path.Combine(home, "cache");
+                Directory.CreateDirectory(Native.OS.BasicDirectories.ConfigDir);
+                Directory.CreateDirectory(Native.OS.BasicDirectories.CacheDir);
+            }
             if (!Native.OS.BasicDirectories.ConfigDir.StartsWith(home, StringComparison.Ordinal))
                 throw new InvalidOperationException($"Tests would use the user's preferences: {Native.OS.BasicDirectories.ConfigDir}");
             Native.OS.SetupApp(new Avalonia.AppBuilder());

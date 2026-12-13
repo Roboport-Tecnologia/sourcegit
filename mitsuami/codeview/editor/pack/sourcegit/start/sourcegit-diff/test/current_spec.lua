@@ -3,7 +3,7 @@
 local diff = require("sourcegit-diff")
 local expect = btv.test.expect
 
-local dir = debug.getinfo(1, "S").source:match("^@(.*)/test/[^/]+$")
+local dir = debug.getinfo(1, "S").source:match("^@(.*)[/\\]test[/\\][^/\\]+$")
 local fixture = dir .. "/../../../../../fixtures/edit.json"
 
 local function spec_of()
