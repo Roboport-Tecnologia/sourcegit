@@ -42,7 +42,7 @@ work/
 └── bemtvi/
 ```
 
-It was last checked against mitsuami `c631249`, mitsuamia `91d98f8`, mitsuami-extras `76ccdfc` and bemtvi `3d2f26f5`. Those branches move together while mitsuami's C API is a pre-release: the port's library patches bemtvi's and extras' mitsuami to the sibling checkout, so the three have to agree.
+It was last checked against mitsuami `ae1af87`, mitsuamia `ae4c1b2`, mitsuami-extras `76ccdfc` and bemtvi `bfa89771`. Those branches move together while mitsuami's C API is a pre-release: the port's library patches bemtvi's and extras' mitsuami to the sibling checkout, so the three have to agree.
 
 The app's native library is its own libmitsuami (`mitsuami/codeview`): mitsuami's C API with the platform's extensions, extras and bemtvi's editor in one library, as an extension has to be in mitsuami's. With the .NET 10 SDK and Rust installed (`rustup` picks the toolchain pinned in `mitsuami/codeview/rust-toolchain.toml`), this builds it and runs the port:
 
